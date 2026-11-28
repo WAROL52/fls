@@ -131,7 +131,7 @@ function resolveAstPath(ctx: Ctx, pathArg: string, langArg: string | undefined):
   if (kind === null) throw new FlsError("not_found", `introuvable : ${rel === "" ? "." : rel}`);
   if (kind === "link") throw new FlsError("symlink", `${rel} est un lien symbolique (non suivi)`);
   if (langArg !== undefined) {
-    if (langArg === "") throw new FlsError("invalid_argument", "--lang ne peut pas être vide");
+    if (langArg === "") throw new FlsError("usage_error", "--lang ne peut pas être vide");
     return { rel, lang: langArg === "auto" ? null : langArg };
   }
   if (kind === "dir") throw new FlsError("ast_grep_lang_required", `--lang est requis pour ${rel === "" ? "." : rel} (langage non déduit)`);

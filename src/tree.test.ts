@@ -309,10 +309,9 @@ describe("@read --tree", () => {
   it("options incompatibles", async () => {
     for (const args of ["f.txt 1-2", "f.txt --lines 1-2", "f.txt --line-numbers", "f.txt --depth 2"]) {
       const r = await script(`@read ${args} --tree\n`, files);
-      expect(r.code).toBe(1);
-      expect(r.text).toContain("FAIL  READ");
-      expect(r.text).toContain("invalid_argument");
-      expect(r.text).toContain("--tree est incompatible");
+      expect(r.code).toBe(2);
+      expect(r.errText).toContain("usage_error");
+      expect(r.errText).toContain("--tree est incompatible");
     }
   });
 
@@ -347,11 +346,11 @@ describe("--tree global", () => {
     expect(r.text).toContain("    s");
   });
 
-  it("un read incompatible échoue, les suivants continuent", async () => {
+  it("un read incompatible est rejeté avant exécution", async () => {
     const r = await script("@read f.txt --lines 1\n@read d\n", files, ["--tree"]);
-    expect(r.code).toBe(1);
-    expect(r.text).toContain("invalid_argument");
-    expect(r.text).toContain("READ d\nd\n└── x.txt");
+    expect(r.code).toBe(2);
+    expect(r.errText).toContain("usage_error");
+    expect(r.errText).toContain("--tree est incompatible");
   });
 
   it("expand n'injecte pas --tree ; le journal stocke le script effectif", async () => {

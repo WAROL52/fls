@@ -1,4 +1,3 @@
-import { FlsError } from "../errors.ts";
 import { normalizeRel } from "../paths.ts";
 import { textBody } from "../report/segments.ts";
 import type { Ctx, Done, Op } from "../types.ts";
@@ -9,7 +8,6 @@ const DEFAULT_LIMIT = 10;
 export function runHistory(ctx: Ctx, op: Op): Done {
   const rel = op.args[0] === undefined ? null : normalizeRel(op.args[0]);
   const limit = intOpt(op, "limit", DEFAULT_LIMIT);
-  if (limit < 1) throw new FlsError("invalid_argument", "--limit attend un entier >= 1");
   const runs = ctx.journal.history(rel, limit);
   const lines = runs.map((r) => {
     const what = r.action ?? `${r.files} fichier(s)${r.dirs > 0 ? `, ${r.dirs} dossier(s)` : ""}`;

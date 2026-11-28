@@ -5,16 +5,13 @@ import { fileTitle, textBody, type Segment } from "../report/segments.ts";
 import { renderTree, treeRel } from "../tree.ts";
 import type { Ctx, Done, Op } from "../types.ts";
 import type { Workspace } from "../workspace.ts";
-import { collectFiles, intOpt, treeLines } from "./shared.ts";
+import { collectFiles, intOpt, parseRangeFormat, treeLines } from "./shared.ts";
 
 function parseRange(text: string, total: number): [number, number] {
-  const m = /^(\d+)(?:-(\d*))?$/.exec(text);
-  if (m === null) throw new FlsError("invalid_argument", `plage invalide : ${text} (attendu A, A-B ou A-)`);
-  const from = Number(m[1]);
-  const to = m[2] === undefined ? from : m[2] === "" ? total : Number(m[2]);
-  if (from < 1 || to < from) throw new FlsError("invalid_argument", `plage invalide : ${text}`);
+  const { from, to } = parseRangeFormat(text);
+  const end = to ?? total;
   if (from > total) throw new FlsError("invalid_argument", `la plage commence après la fin du fichier (${total} lignes)`);
-  return [from, Math.min(to, total)];
+  return [from, Math.min(end, total)];
 }
 
 type FileSegment = Extract<Segment, { kind: "file" }>;
@@ -45,13 +42,6 @@ function readDir(ctx: Ctx, op: Op, rel: string): Done {
 }
 
 function runTreeRead(ctx: Ctx, op: Op): Done {
-  const conflicts = [
-    op.args.length > 1 ? "plage positionnelle" : null,
-    op.opts["lines"] !== undefined ? "--lines" : null,
-    op.opts["line-numbers"] === true ? "--line-numbers" : null,
-    op.opts["depth"] !== undefined ? "--depth" : null,
-  ].filter((c): c is string => c !== null);
-  if (conflicts.length > 0) throw new FlsError("invalid_argument", `--tree est incompatible avec ${conflicts.join(", ")}`);
   const raw = op.args[0];
   const label = raw === "" ? "." : raw;
   return { title: label, body: textBody(renderTree(ctx.ws, label, treeRel(raw), ctx.output ?? null).toString("utf8")) };

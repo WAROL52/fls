@@ -195,9 +195,16 @@ describe("@expect_contains", () => {
   it("--regex ; expression invalide ; texte vide ; --count invalide", async () => {
     const files = { "a.txt": "id: 12\nid: 7\n" };
     expect((await script('@expect_contains a.txt "id: \\\\d+" --regex --count 2\n', files)).code).toBe(0);
-    expect((await script('@expect_contains a.txt "(" --regex\n', files)).text).toContain("EXPECT_CONTAINS a.txt ( : invalid_argument");
-    expect((await script('@expect_contains a.txt ""\n', files)).text).toContain("invalid_argument\n    le texte cherché est vide");
-    expect((await script("@expect_contains a.txt x --count -1\n", files)).text).toContain("invalid_argument");
+    const badRegex = await script('@expect_contains a.txt "(" --regex\n', files);
+    expect(badRegex.code).toBe(2);
+    expect(badRegex.errText).toContain("usage_error");
+    const emptyNeedle = await script('@expect_contains a.txt ""\n', files);
+    expect(emptyNeedle.code).toBe(2);
+    expect(emptyNeedle.errText).toContain("usage_error");
+    expect(emptyNeedle.errText).toContain("le texte cherché est vide");
+    const badCount = await script("@expect_contains a.txt x --count -1\n", files);
+    expect(badCount.code).toBe(2);
+    expect(badCount.errText).toContain("usage_error");
   });
 
   it("liste au plus 10 lignes puis « … »", async () => {
@@ -288,8 +295,13 @@ describe("@history", () => {
   });
 
   it("--limit doit être un entier >= 1", async () => {
-    expect((await script("@history --limit 0\n")).text).toMatch(/HISTORY\s+: invalid_argument\n\s+--limit attend un entier >= 1/);
-    expect((await script("@history --limit x\n")).text).toContain("invalid_argument");
+    const limitZero = await script("@history --limit 0\n");
+    expect(limitZero.code).toBe(2);
+    expect(limitZero.errText).toContain("usage_error");
+    expect(limitZero.errText).toContain("--limit attend un entier >= 1");
+    const limitBad = await script("@history --limit x\n");
+    expect(limitBad.code).toBe(2);
+    expect(limitBad.errText).toContain("usage_error");
   });
 });
 

@@ -258,9 +258,9 @@ describe("treecat mode script", () => {
   it("options incompatibles", () => {
     const dir = sb({ "f.txt": "a\nb\n" });
     const r = fls(dir, [], "@read f.txt --tree --lines 1-2\n");
-    expect(r.status).toBe(1);
-    expect(r.stdout).toContain("invalid_argument");
-    expect(r.stdout).toContain("--tree est incompatible");
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("usage_error");
+    expect(r.stderr).toContain("--tree est incompatible");
   });
 
   it("état simulé : create/delete visibles", () => {

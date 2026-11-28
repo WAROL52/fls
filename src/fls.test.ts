@@ -402,8 +402,8 @@ describe("@tree", () => {
     expect((await script("@tree nope\n", files)).text).toContain("not_found");
     expect((await script("@tree README.md\n", files)).text).toContain("not_a_directory");
     const r = await script("@tree --depth abc\n", files);
-    expect(r.code).toBe(1);
-    expect(r.text).toContain("invalid_argument");
+    expect(r.code).toBe(2);
+    expect(r.errText).toContain("usage_error");
   });
 });
 
@@ -423,11 +423,14 @@ describe("@read", () => {
   });
 
   it("plages invalides et fichier absent", async () => {
-    for (const bad of ["abc", "5-2", "0", "9-9"]) {
+    for (const bad of ["abc", "5-2", "0"]) {
       const r = await script(`@read f.txt ${bad}\n`, files);
-      expect(r.code).toBe(1);
-      expect(r.text).toContain("invalid_argument");
+      expect(r.code).toBe(2);
+      expect(r.errText).toContain("usage_error");
     }
+    const outOfBounds = await script("@read f.txt 9-9\n", files);
+    expect(outOfBounds.code).toBe(1);
+    expect(outOfBounds.text).toContain("invalid_argument");
     expect((await script("@read nope.txt\n", files)).text).toContain("not_found");
   });
 
@@ -482,7 +485,9 @@ describe("@grep", () => {
   });
 
   it("erreurs", async () => {
-    expect((await script('@grep "(" a.txt --regex\n', files)).text).toContain("invalid_argument");
+    const badRegex = await script('@grep "(" a.txt --regex\n', files);
+    expect(badRegex.code).toBe(2);
+    expect(badRegex.errText).toContain("usage_error");
     expect((await script('@grep "x" nope.txt\n', files)).text).toContain("not_found");
     expect((await script('@grep "foo" bin.dat\n', files)).text).toContain("binary_file");
   });
@@ -650,7 +655,12 @@ describe("@insert", () => {
   });
 
   it("validation des options", async () => {
-    const bad = async (s: string, f: Record<string, string> = { "f.txt": "a\n" }) => (await script(s, f)).text;
+    const bad = async (s: string, f: Record<string, string> = { "f.txt": "a\n" }) => {
+      const r = await script(s, f);
+      expect(r.code).toBe(2);
+      expect(r.errText).toContain("usage_error");
+      return r.errText;
+    };
     expect(await bad('@insert f.txt\n<<<<<<< CONTENT\nX\n>>>>>>> END\n')).toContain("exactement une ancre");
     expect(await bad('@insert f.txt --eof --line 1\n<<<<<<< CONTENT\nX\n>>>>>>> END\n')).toContain("exactement une ancre");
     expect(await bad('@insert f.txt --line 1 --before "a"\n<<<<<<< CONTENT\nX\n>>>>>>> END\n')).toContain("exactement une ancre");

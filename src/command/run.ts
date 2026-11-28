@@ -4,7 +4,7 @@ import { numberArg } from "../args.ts";
 import { FlsError } from "../errors.ts";
 import { expandScript, isV2 } from "../expand/expand.ts";
 import { loadIgnore } from "../paths.ts";
-import { makeOp, parseScript, serialize } from "../script.ts";
+import { makeOp, parseScript, serialize, validateOps } from "../script.ts";
 import type { Args, Io, Op, Report } from "../types.ts";
 import { Workspace } from "../workspace.ts";
 import { DEFAULT_MAX_EXPANDED, DEFAULT_MAX_SIZE, execAndReport } from "./exec.ts";
@@ -45,7 +45,12 @@ function loadOps(args: Args, io: Io): Op[] {
 export async function cmdRun(args: Args, io: Io): Promise<Report> {
   const ops = loadOps(args, io);
   if (args.flags.has("tree")) for (const op of ops) if (op.name === "read") op.opts["tree"] = true;
+  validateOps(ops);
   return execAndReport(args, io, ops, args.flags.has("dry-run"));
 }
 
-export const cmdExpand = async (args: Args, io: Io): Promise<Report> => ({ text: serialize(loadOps(args, io)), code: 0 });
+export async function cmdExpand(args: Args, io: Io): Promise<Report> {
+  const ops = loadOps(args, io);
+  validateOps(ops);
+  return { text: serialize(ops), code: 0 };
+}

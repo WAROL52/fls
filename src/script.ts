@@ -204,6 +204,11 @@ export function parseScript(text: string): Op[] {
   return ops;
 }
 
+/** Validation forme-pure : rejette les ops invalides avant toute exécution. */
+export function validateOps(ops: Op[]): void {
+  for (const op of ops) MANIFEST_BY_NAME.get(op.name)?.validate?.(op);
+}
+
 export function makeOp(name: string, args: string[]): Op {
   return { line: 0, name, args, opts: {}, edits: [], content: "", anchor: "" };
 }

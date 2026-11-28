@@ -1,4 +1,6 @@
-import type { Manifest } from "../types.ts";
+import { FlsError } from "../errors.ts";
+import type { Manifest, Op } from "../types.ts";
+import { compileRegex, escapeAll, intOpt, parseRangeFormat } from "./shared.ts";
 
 const CONTENT_EXAMPLE = (name: string): string =>
   `@${name} src/roles.ts\n<<<<<<< CONTENT\nexport const ROLES = ["admin", "member"] as const\n>>>>>>> END`;
@@ -15,6 +17,9 @@ export const treeManifest: Manifest = {
   guard: false,
   optionDocs: ["--depth N : profondeur maximale (défaut : illimitée)", "--dirs-only : n'affiche que les dossiers"],
   examples: ["@tree src --depth 2"],
+  validate: (op) => {
+    intOpt(op, "depth", 0);
+  },
 };
 
 export const readManifest: Manifest = {
@@ -34,6 +39,21 @@ export const readManifest: Manifest = {
     "--tree : sortie brute façon treecat (aucun ignore, liens non suivis) ; incompatible avec les autres options",
   ],
   examples: ['@read src/user.ts\n@read "src/types/api client.ts" --lines 1-30 --line-numbers'],
+  validate: (op) => {
+    intOpt(op, "depth", 0);
+    if (op.opts["tree"] === true) {
+      const conflicts = [
+        op.args.length > 1 ? "plage positionnelle" : null,
+        op.opts["lines"] !== undefined ? "--lines" : null,
+        op.opts["line-numbers"] === true ? "--line-numbers" : null,
+        op.opts["depth"] !== undefined ? "--depth" : null,
+      ].filter((c): c is string => c !== null);
+      if (conflicts.length > 0) throw new FlsError("usage_error", `--tree est incompatible avec ${conflicts.join(", ")}`);
+      return;
+    }
+    const wanted = op.opts["lines"] ?? op.args[1];
+    if (wanted !== undefined) parseRangeFormat(String(wanted));
+  },
 };
 
 export const grepManifest: Manifest = {
@@ -48,6 +68,11 @@ export const grepManifest: Manifest = {
   guard: false,
   optionDocs: ["--context N (ou -C N) : lignes de contexte autour de chaque correspondance", "--regex : le motif est une expression régulière", "--ignore-case : insensible à la casse"],
   examples: ['@grep "getUser" src --context 2'],
+  validate: (op) => {
+    intOpt(op, "context", 0);
+    const needle = op.args[0];
+    compileRegex(op.opts["regex"] === true ? needle : escapeAll(needle), op.opts["ignore-case"] === true ? "i" : "");
+  },
 };
 
 export const findAstManifest: Manifest = {
@@ -65,6 +90,10 @@ export const findAstManifest: Manifest = {
     "--context N : lignes de contexte autour de chaque correspondance",
   ],
   examples: ['@find_ast "console.log($ARG)" src --lang ts', '@find_ast "useEffect($$$ARGS)" src --lang tsx --context 2'],
+  validate: (op) => {
+    if (op.opts.lang === "") throw new FlsError("usage_error", "--lang ne peut pas être vide");
+    intOpt(op, "context", 0);
+  },
 };
 
 export const statManifest: Manifest = {
@@ -93,6 +122,10 @@ export const historyManifest: Manifest = {
   guard: false,
   optionDocs: ["--limit N : nombre de runs affichés (défaut 10)"],
   examples: ["@history src/user.ts --limit 5"],
+  validate: (op) => {
+    const limit = intOpt(op, "limit", 10);
+    if (limit < 1) throw new FlsError("usage_error", "--limit attend un entier >= 1");
+  },
 };
 
 export const noteManifest: Manifest = {
@@ -149,6 +182,12 @@ export const expectContainsManifest: Manifest = {
   guard: true,
   optionDocs: ["--regex : le motif est une expression régulière", "--count N : exactement N occurrences (toutes, même sur une même ligne) au lieu d'au moins une"],
   examples: ['@expect_contains src/user.ts "role: " --count 1'],
+  validate: (op) => {
+    const needle = op.args[1];
+    if (needle === "") throw new FlsError("usage_error", "le texte cherché est vide");
+    intOpt(op, "count", 0);
+    compileRegex(op.opts["regex"] === true ? needle : escapeAll(needle), "g");
+  },
 };
 
 export const editManifest: Manifest = {
@@ -191,6 +230,18 @@ export const editAstManifest: Manifest = {
     '@edit_ast "console.log($ARG)" src --lang ts --all\n<<<<<<< REWRITE\nlogger.info($ARG)\n>>>>>>> END',
     '@edit_ast "console.log($ARG)" src --lang ts --rewrite "logger.info($ARG)" --all',
   ],
+  validate: (op) => {
+    if (op.opts.lang === "") throw new FlsError("usage_error", "--lang ne peut pas être vide");
+    const inline = typeof op.opts.rewrite === "string" ? op.opts.rewrite : null;
+    if (inline !== null && op.rewriteBlock === true) {
+      throw new FlsError("usage_error", "@edit_ast : utilise --rewrite ou un bloc REWRITE, pas les deux");
+    }
+    const rewrite = inline ?? (op.rewriteBlock === true ? op.content : null);
+    if (rewrite === null) throw new FlsError("usage_error", "@edit_ast : il faut --rewrite ou un bloc REWRITE");
+    if (op.opts.all === true && op.opts.first === true) {
+      throw new FlsError("usage_error", "@edit_ast : --all et --first sont exclusifs");
+    }
+  },
 };
 
 export const insertManifest: Manifest = {
@@ -215,6 +266,49 @@ export const insertManifest: Manifest = {
     '@insert src/app.ts --line 1\n<<<<<<< CONTENT\nimport { x } from "./x"\n>>>>>>> END',
     '@insert src/app.ts --before "export default"\n<<<<<<< CONTENT\n// header\n>>>>>>> END',
   ],
+  validate: (op) => {
+    const lineOpt = typeof op.opts.line === "string" ? op.opts.line : undefined;
+    const colOpt = typeof op.opts.col === "string" ? op.opts.col : undefined;
+    const eof = op.opts.eof === true;
+    const before = op.opts.before;
+    const after = op.opts.after;
+    const all = op.opts.all === true;
+    const hasBefore = before !== undefined;
+    const hasAfter = after !== undefined;
+    const anchorBlock = op.anchorBlock === true;
+
+    const hasLine = lineOpt !== undefined;
+    const searchInline = typeof before === "string" || typeof after === "string";
+    const searchFlag = (before === true || after === true) && !hasLine && !eof;
+    const lineAfter = hasLine && after === true;
+    const hasSearch = searchInline || searchFlag || anchorBlock;
+
+    if ([hasLine, eof, hasSearch].filter(Boolean).length !== 1) {
+      throw new FlsError("usage_error", "@insert : donne exactement une ancre (--line, --eof, ou --before/--after)");
+    }
+    if (hasLine && before !== undefined) throw new FlsError("usage_error", "@insert : --before est incompatible avec --line (utilise --after pour insérer après la ligne)");
+    if (eof && (hasBefore || hasAfter)) throw new FlsError("usage_error", "@insert : --before/--after est incompatible avec --eof");
+    if (colOpt !== undefined && !hasLine) throw new FlsError("usage_error", "@insert : --col exige --line");
+    if (colOpt !== undefined && lineAfter) throw new FlsError("usage_error", "@insert : --after est interdit avec --col");
+    if (all && !hasSearch) throw new FlsError("usage_error", "@insert : --all n'est utilisable qu'avec une ancre SEARCH");
+    if (hasSearch && !hasBefore && !hasAfter) throw new FlsError("usage_error", "@insert : ancre SEARCH exige --before ou --after");
+    if (hasSearch && hasBefore && hasAfter) throw new FlsError("usage_error", "@insert : --before et --after sont exclusifs");
+    if (searchInline && anchorBlock) throw new FlsError("usage_error", "@insert : utilise --before/--after texte ou un bloc SEARCH, pas les deux");
+    if (searchFlag && !anchorBlock) throw new FlsError("usage_error", "@insert : --before/--after sans valeur exige un bloc SEARCH");
+
+    if (hasLine) {
+      const n = Number(lineOpt);
+      if (!Number.isInteger(n) || n < 1) throw new FlsError("usage_error", `@insert : --line attend un entier >= 1 (reçu : ${lineOpt})`);
+      if (colOpt !== undefined) {
+        const c = Number(colOpt);
+        if (!Number.isInteger(c) || c < 1) throw new FlsError("usage_error", `@insert : --col attend un entier >= 1 (reçu : ${colOpt})`);
+      }
+    }
+    if (hasSearch) {
+      const needleRaw = anchorBlock ? op.anchor : (typeof before === "string" ? before : (after as string));
+      if (needleRaw === "") throw new FlsError("usage_error", "@insert : l'ancre SEARCH ne peut pas être vide");
+    }
+  },
 };
 
 export const createManifest: Manifest = {

@@ -1,19 +1,9 @@
-import { FlsError } from "../errors.ts";
 import { normalizeRel } from "../paths.ts";
 import type { Ctx, Done, Op } from "../types.ts";
 import { rewriteAst } from "./ast.ts";
 
 export function runEditAst(ctx: Ctx, op: Op): Done {
-  const inline = typeof op.opts.rewrite === "string" ? op.opts.rewrite : null;
-  if (inline !== null && op.rewriteBlock === true) {
-    throw new FlsError("invalid_argument", "@edit_ast : utilise --rewrite ou un bloc REWRITE, pas les deux");
-  }
-  const rewrite = inline ?? (op.rewriteBlock === true ? op.content : null);
-  if (rewrite === null) throw new FlsError("invalid_argument", "@edit_ast : il faut --rewrite ou un bloc REWRITE");
-  if (op.opts.all === true && op.opts.first === true) {
-    throw new FlsError("invalid_argument", "@edit_ast : --all et --first sont exclusifs");
-  }
-
+  const rewrite = typeof op.opts.rewrite === "string" ? op.opts.rewrite : op.content;
   const path = op.args[1] ?? ".";
   const r = rewriteAst(ctx, {
     pattern: op.args[0],

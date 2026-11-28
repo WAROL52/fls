@@ -28,7 +28,6 @@ const MAX_LISTED = 10;
 export function runExpectContains(ctx: Ctx, op: Op): Done {
   const rel = normalizeRel(op.args[0]);
   const needle = op.args[1];
-  if (needle === "") throw new FlsError("invalid_argument", "le texte cherché est vide");
   const re = compileRegex(op.opts["regex"] === true ? needle : escapeAll(needle), "g");
   const text = ctx.ws.text(rel);
   const wanted = op.opts["count"] === undefined ? null : intOpt(op, "count", 0);

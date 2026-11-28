@@ -43,18 +43,7 @@ export function runInsert(ctx: Ctx, op: Op): Done {
   const lineAfter = hasLine && after === true;
   const hasSearch = searchInline || searchFlag || anchorBlock;
 
-  if ([hasLine, eof, hasSearch].filter(Boolean).length !== 1) {
-    throw new FlsError("invalid_argument", "@insert : donne exactement une ancre (--line, --eof, ou --before/--after)");
-  }
-  if (hasLine && before !== undefined) throw new FlsError("invalid_argument", "@insert : --before est incompatible avec --line (utilise --after pour insérer après la ligne)");
-  if (eof && (hasBefore || hasAfter)) throw new FlsError("invalid_argument", "@insert : --before/--after est incompatible avec --eof");
-  if (colOpt !== undefined && !hasLine) throw new FlsError("invalid_argument", "@insert : --col exige --line");
-  if (colOpt !== undefined && lineAfter) throw new FlsError("invalid_argument", "@insert : --after est interdit avec --col");
-  if (all && !hasSearch) throw new FlsError("invalid_argument", "@insert : --all n'est utilisable qu'avec une ancre SEARCH");
-  if (hasSearch && !hasBefore && !hasAfter) throw new FlsError("invalid_argument", "@insert : ancre SEARCH exige --before ou --after");
-  if (hasSearch && hasBefore && hasAfter) throw new FlsError("invalid_argument", "@insert : --before et --after sont exclusifs");
-  if (searchInline && anchorBlock) throw new FlsError("invalid_argument", "@insert : utilise --before/--after texte ou un bloc SEARCH, pas les deux");
-  if (searchFlag && !anchorBlock) throw new FlsError("invalid_argument", "@insert : --before/--after sans valeur exige un bloc SEARCH");
+
 
   const original = ctx.ws.text(rel);
   const eol = eolOf(original);
@@ -70,7 +59,6 @@ export function runInsert(ctx: Ctx, op: Op): Done {
 
   if (hasLine) {
     const n = Number(lineOpt);
-    if (!Number.isInteger(n) || n < 1) throw new FlsError("invalid_argument", `@insert : --line attend un entier >= 1 (reçu : ${lineOpt})`);
     const count = lineCount(original);
     const max = count + 1;
     if (n > max) throw new FlsError("invalid_argument", `@insert : --line ${n} hors bornes (fichier: ${count} ligne(s))`);
@@ -78,7 +66,6 @@ export function runInsert(ctx: Ctx, op: Op): Done {
 
     if (colOpt !== undefined) {
       const c = Number(colOpt);
-      if (!Number.isInteger(c) || c < 1) throw new FlsError("invalid_argument", `@insert : --col attend un entier >= 1 (reçu : ${colOpt})`);
       if (n > count) throw new FlsError("invalid_argument", `@insert : --col exige une ligne existante (ligne ${n} hors bornes)`);
       const start = lineStart(original, n);
       let end = start;
@@ -112,7 +99,8 @@ export function runInsert(ctx: Ctx, op: Op): Done {
   const needleRaw = anchorBlock ? op.anchor : (typeof before === "string" ? before : (after as string));
   const r = insertAtSearchAnchor(original, needleRaw, op.content, { before: hasBefore, all });
   if (!r.ok) {
-    if (r.reason === "empty_anchor") throw new FlsError("invalid_argument", "@insert : l'ancre SEARCH ne peut pas être vide");
+    /* v8 ignore next -- validated pre-exec */
+    if (r.reason === "empty_anchor") throw new FlsError("usage_error", "@insert : l'ancre SEARCH ne peut pas être vide");
     if (r.reason === "not_found") throw new FlsError("not_found", `ancre introuvable dans ${rel}`);
     const where = r.lines.slice(0, 5).join(", ");
     throw new FlsError("ambiguous_match", `ancre trouvée ${r.count} fois dans ${rel} (lignes ${where})`);

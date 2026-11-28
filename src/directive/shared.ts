@@ -11,7 +11,7 @@ export function intOpt(op: Op, name: string, fallback: number): number {
   const raw = op.opts[name];
   if (raw === undefined) return fallback;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 0) throw new FlsError("invalid_argument", `--${name} attend un entier >= 0 (reçu : ${raw})`);
+  if (!Number.isInteger(n) || n < 0) throw new FlsError("usage_error", `--${name} attend un entier >= 0 (reçu : ${raw})`);
   return n;
 }
 
@@ -21,8 +21,18 @@ export function compileRegex(source: string, flags: string): RegExp {
   try {
     return new RegExp(source, flags);
   } catch {
-    throw new FlsError("invalid_argument", `expression régulière invalide : ${source}`);
+    throw new FlsError("usage_error", `expression régulière invalide : ${source}`);
   }
+}
+
+/** Valide la forme d'une plage de lignes (A, A-B, A-). Erreur de forme = usage_error. */
+export function parseRangeFormat(text: string): { from: number; to: number | undefined } {
+  const m = /^(\d+)(?:-(\d*))?$/.exec(text);
+  if (m === null) throw new FlsError("usage_error", `plage invalide : ${text} (attendu A, A-B ou A-)`);
+  const from = Number(m[1]);
+  const to = m[2] === undefined ? from : m[2] === "" ? undefined : Number(m[2]);
+  if (from < 1 || (to !== undefined && to < from)) throw new FlsError("usage_error", `plage invalide : ${text}`);
+  return { from, to };
 }
 
 /** Ce qu'il faut pour parcourir un dossier : l'espace de travail et les règles d'ignore. */

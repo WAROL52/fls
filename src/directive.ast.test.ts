@@ -226,8 +226,9 @@ describe("@find_ast", () => {
     });
     expect(link.text).toContain("symlink");
     const empty = await script('@find_ast "x" a.ts --lang ""\n', { "a.ts": "x\n" });
-    expect(empty.text).toContain("invalid_argument");
-    expect(empty.text).toContain("ne peut pas être vide");
+    expect(empty.code).toBe(2);
+    expect(empty.errText).toContain("usage_error");
+    expect(empty.errText).toContain("ne peut pas être vide");
     const dot = await script('@find_ast "x" .\n', { "a.ts": "x\n" });
     expect(dot.text).toContain("ast_grep_lang_required");
     expect(dot.text).toContain("pour .");
@@ -306,14 +307,21 @@ describe("@edit_ast", () => {
 
   it("refuse --rewrite et bloc ensemble, ou aucun des deux, ou --all et --first", async () => {
     const both = await script('@edit_ast "x" a.ts --rewrite "y"\n<<<<<<< REWRITE\nz\n>>>>>>> END\n', { "a.ts": "x\n" }, [], { runner: fakeAst(ast) });
-    expect(both.text).toContain("invalid_argument");
-    expect(both.text).toContain("pas les deux");
+    expect(both.code).toBe(2);
+    expect(both.errText).toContain("usage_error");
+    expect(both.errText).toContain("pas les deux");
     const none = await script('@edit_ast "x" a.ts\n', { "a.ts": "x\n" }, [], { runner: fakeAst(ast) });
-    expect(none.text).toContain("invalid_argument");
-    expect(none.text).toContain("il faut --rewrite");
+    expect(none.code).toBe(2);
+    expect(none.errText).toContain("usage_error");
+    expect(none.errText).toContain("il faut --rewrite");
     const flags = await script('@edit_ast "x" a.ts --all --first --rewrite "y"\n', { "a.ts": "x\n" }, [], { runner: fakeAst(ast) });
-    expect(flags.text).toContain("invalid_argument");
-    expect(flags.text).toContain("exclusifs");
+    expect(flags.code).toBe(2);
+    expect(flags.errText).toContain("usage_error");
+    expect(flags.errText).toContain("exclusifs");
+    const emptyLang = await script('@edit_ast "x" a.ts --lang "" --rewrite "y"\n', { "a.ts": "x\n" }, [], { runner: fakeAst(ast) });
+    expect(emptyLang.code).toBe(2);
+    expect(emptyLang.errText).toContain("usage_error");
+    expect(emptyLang.errText).toContain("--lang ne peut pas être vide");
   });
 
   it("refuse un fichier modifié plus tôt dans le script et un contenu qui a changé", async () => {

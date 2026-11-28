@@ -127,6 +127,8 @@ export interface Manifest {
   guard: boolean;
   optionDocs: string[];
   examples: string[];
+  /** Validation forme-pure (script seul) : lève usage_error avant exécution. */
+  validate?: (op: Op) => void;
 }
 
 export interface Spec extends Manifest {
