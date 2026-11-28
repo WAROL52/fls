@@ -9,18 +9,18 @@ import { FlsError } from "../errors.ts";
 import { normalizeRel } from "../paths.ts";
 import { splitLines } from "../text.ts";
 import type { MatchRow } from "../report/segments.ts";
-import type { Ctx, Op } from "../types.ts";
+import type { Ctx } from "../types.ts";
 
 const MIN_VERSION = [0, 51, 0] as const;
 const INSTALL = "npm i -g @ast-grep/cli (ou cargo install ast-grep --locked, brew install ast-grep)";
 
-export interface AstRange {
+interface AstRange {
   byteOffset: { start: number; end: number };
   start: { line: number; column: number };
   end: { line: number; column: number };
 }
 
-export interface AstMatch {
+interface AstMatch {
   text: string;
   file: string;
   range: AstRange;
@@ -29,7 +29,7 @@ export interface AstMatch {
   language?: string;
 }
 
-export interface CheckedMatch extends AstMatch {
+interface CheckedMatch extends AstMatch {
   /** Chemin normalisé, relatif au dossier courant. */
   rel: string;
 }
@@ -78,16 +78,16 @@ const LANGS: Record<string, string> = {
   ".tf": "hcl",
 };
 
-export function inferLang(rel: string): string | null {
+function inferLang(rel: string): string | null {
   return LANGS[path.extname(rel).toLowerCase()] ?? null;
 }
 
-export function parseAstGrepVersion(output: string): [number, number, number] | null {
+function parseAstGrepVersion(output: string): [number, number, number] | null {
   const m = /ast-grep\s+(\d+)\.(\d+)\.(\d+)/.exec(output.trim());
   return m === null ? null : [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
-export function versionAtLeast(v: readonly [number, number, number], min: readonly [number, number, number]): boolean {
+function versionAtLeast(v: readonly [number, number, number], min: readonly [number, number, number]): boolean {
   for (let i = 0; i < 3; i++) {
     if (v[i] !== min[i]) return v[i] > min[i];
   }
@@ -104,13 +104,13 @@ function isExecutable(p: string): boolean {
 }
 
 /** FLS_AST_GREP, puis node_modules/.bin/ast-grep, puis ast-grep du PATH. Jamais `sg` (shadow-utils). */
-export function astGrepCandidates(ctx: Ctx): string[] {
+function astGrepCandidates(ctx: Ctx): string[] {
   const env = ctx.env.FLS_AST_GREP;
   const local = path.join(ctx.ws.root, "node_modules", ".bin", "ast-grep");
   return [...(env === undefined || env === "" ? [] : [env]), ...(isExecutable(local) ? [local] : []), "ast-grep"];
 }
 
-export function resolveAstGrep(ctx: Ctx): string {
+function resolveAstGrep(ctx: Ctx): string {
   for (const bin of astGrepCandidates(ctx)) {
     const r = ctx.runner.exec(bin, ["--version"], { cwd: ctx.ws.root, env: ctx.env });
     if (r.status !== 0) continue;
@@ -124,16 +124,15 @@ export function resolveAstGrep(ctx: Ctx): string {
   throw new FlsError("ast_grep_unavailable", `ast-grep introuvable : ${INSTALL}`);
 }
 
-/** Chemin et langage d'une directive AST : --lang, ou extension pour un fichier unique. */
-export function astPath(ctx: Ctx, op: Op): { rel: string; lang: string | null } {
-  const rel = normalizeRel(op.args[1] ?? ".");
+/** Chemin et langage : --lang, ou extension pour un fichier unique. */
+function resolveAstPath(ctx: Ctx, pathArg: string, langArg: string | undefined): { rel: string; lang: string | null } {
+  const rel = normalizeRel(pathArg);
   const kind = ctx.ws.kind(rel);
   if (kind === null) throw new FlsError("not_found", `introuvable : ${rel === "" ? "." : rel}`);
   if (kind === "link") throw new FlsError("symlink", `${rel} est un lien symbolique (non suivi)`);
-  const langOpt = op.opts.lang;
-  if (typeof langOpt === "string") {
-    if (langOpt === "") throw new FlsError("invalid_argument", "--lang ne peut pas être vide");
-    return { rel, lang: langOpt === "auto" ? null : langOpt };
+  if (langArg !== undefined) {
+    if (langArg === "") throw new FlsError("invalid_argument", "--lang ne peut pas être vide");
+    return { rel, lang: langArg === "auto" ? null : langArg };
   }
   if (kind === "dir") throw new FlsError("ast_grep_lang_required", `--lang est requis pour ${rel === "" ? "." : rel} (langage non déduit)`);
   const ext = path.extname(rel).toLowerCase();
@@ -144,7 +143,7 @@ export function astPath(ctx: Ctx, op: Op): { rel: string; lang: string | null } 
   return { rel, lang };
 }
 
-export function parseAstGrepJson(stdout: string): AstMatch[] {
+function parseAstGrepJson(stdout: string): AstMatch[] {
   const matches: AstMatch[] = [];
   for (const line of stdout.split(/\r?\n/)) {
     if (line.trim() === "") continue;
@@ -173,11 +172,17 @@ export function parseAstGrepJson(stdout: string): AstMatch[] {
   return matches;
 }
 
+interface AstOpts {
+  pattern: string;
+  path: string;
+  lang?: string;
+}
+
 /** Exécute ast-grep et renvoie les matches ; `rewrite` non nul ajoute `--rewrite`. */
-export function runAstGrep(ctx: Ctx, op: Op, rewrite: string | null): AstMatch[] {
-  const { rel, lang } = astPath(ctx, op);
+function runAstGrep(ctx: Ctx, opts: AstOpts, rewrite: string | null): AstMatch[] {
+  const { rel, lang } = resolveAstPath(ctx, opts.path, opts.lang);
   const bin = resolveAstGrep(ctx);
-  const args = ["run", "--pattern", op.args[0], "--json=stream", "--color", "never"];
+  const args = ["run", "--pattern", opts.pattern, "--json=stream", "--color", "never"];
   if (lang !== null) args.push("--lang", lang);
   if (rewrite !== null) args.push("--rewrite", rewrite);
   args.push("--", rel === "" ? "." : rel);
@@ -191,13 +196,13 @@ export function runAstGrep(ctx: Ctx, op: Op, rewrite: string | null): AstMatch[]
     throw new FlsError("ast_grep_failed", detail === "" ? `ast-grep a échoué (code ${r.status})` : detail);
   }
   if (r.stderr.includes("Pattern contains an ERROR node")) {
-    throw new FlsError("ast_grep_failed", `motif refusé par ast-grep (nœud ERROR) : ${op.args[0]}`);
+    throw new FlsError("ast_grep_failed", `motif refusé par ast-grep (nœud ERROR) : ${opts.pattern}`);
   }
   return parseAstGrepJson(r.stdout);
 }
 
 /** Valide les chemins renvoyés par ast-grep et applique les règles d'ignore de fls. */
-export function checkMatches(ctx: Ctx, matches: AstMatch[]): CheckedMatch[] {
+function checkMatches(ctx: Ctx, matches: AstMatch[]): CheckedMatch[] {
   const kept: CheckedMatch[] = [];
   for (const m of matches) {
     const rel = normalizeRel(m.file);
@@ -224,7 +229,7 @@ export function checkMatches(ctx: Ctx, matches: AstMatch[]): CheckedMatch[] {
 }
 
 /** Lignes de match et de contexte, groupées par fichier, avec séparateurs entre zones disjointes. */
-export function matchRows(ctx: Ctx, matches: CheckedMatch[], context: number): MatchRow[] {
+function matchRows(ctx: Ctx, matches: CheckedMatch[], context: number): MatchRow[] {
   const byFile = new Map<string, CheckedMatch[]>();
   for (const m of matches) {
     const list = byFile.get(m.rel) ?? [];
@@ -253,7 +258,7 @@ export function matchRows(ctx: Ctx, matches: CheckedMatch[], context: number): M
   return rows;
 }
 
-export interface AppliedEdit {
+interface AppliedEdit {
   rel: string;
   line: number;
   removed: string[];
@@ -261,7 +266,7 @@ export interface AppliedEdit {
 }
 
 /** Applique les remplacements dans l'ordre décroissant des offsets UTF-8, puis écrit via le Workspace. */
-export function applyAstEdits(ctx: Ctx, matches: CheckedMatch[]): { files: string[]; hunks: AppliedEdit[] } {
+function applyAstEdits(ctx: Ctx, matches: CheckedMatch[]): { files: string[]; hunks: AppliedEdit[] } {
   const byFile = new Map<string, CheckedMatch[]>();
   for (const m of matches) {
     if (m.replacement === undefined) {
@@ -297,4 +302,35 @@ export function applyAstEdits(ctx: Ctx, matches: CheckedMatch[]): { files: strin
   for (const { rel, buf } of pending) ctx.ws.write(rel, buf);
   hunks.sort((a, b) => a.rel.localeCompare(b.rel) || a.line - b.line);
   return { files: pending.map((p) => p.rel), hunks };
+}
+
+export type SearchAstResult = { rows: MatchRow[]; matchCount: number; fileCount: number };
+export type RewriteAstHunk = { block: number; line: number; file: string; removed: string[]; added: string[] };
+export type RewriteAstResult = { hunks: RewriteAstHunk[]; files: string[] };
+
+export function searchAst(ctx: Ctx, opts: { pattern: string; path: string; lang?: string; context: number }): SearchAstResult {
+  const matches = checkMatches(ctx, runAstGrep(ctx, opts, null));
+  const rows = matchRows(ctx, matches, opts.context);
+  return { rows, matchCount: matches.length, fileCount: new Set(matches.map((m) => m.rel)).size };
+}
+
+export function rewriteAst(
+  ctx: Ctx,
+  opts: { pattern: string; path: string; lang?: string; rewrite: string; select: "all" | "first" | "unique" },
+): RewriteAstResult {
+  let matches = checkMatches(ctx, runAstGrep(ctx, opts, opts.rewrite));
+  if (matches.length === 0) throw new FlsError("not_found", `aucun match pour "${opts.pattern}"`);
+  if (opts.select !== "all") {
+    if (opts.select === "first") {
+      matches = matches.slice(0, 1);
+    } else if (matches.length > 1) {
+      const where = matches
+        .slice(0, 5)
+        .map((m) => `${m.rel}:${m.range.start.line + 1}`)
+        .join(", ");
+      throw new FlsError("ambiguous_match", `motif trouvé ${matches.length} fois (${where}) ; ajoute --all ou --first`);
+    }
+  }
+  const { files, hunks } = applyAstEdits(ctx, matches);
+  return { files, hunks: hunks.map((h, i) => ({ block: i + 1, line: h.line, file: h.rel, removed: h.removed, added: h.added })) };
 }

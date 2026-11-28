@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ExecResult, Runner } from "./types.ts";
-import { applyAstEdits, astPath, checkMatches, parseAstGrepJson, parseAstGrepVersion, resolveAstGrep, runAstGrep, versionAtLeast } from "./directive/ast.ts";
+import { rewriteAst, searchAst } from "./directive/ast.ts";
 import { loadIgnore } from "./paths.ts";
 import { Journal } from "./journal.ts";
 import { Workspace } from "./workspace.ts";
@@ -75,21 +75,32 @@ const opt = (args: string[], name: string): string | undefined => {
 };
 
 describe("socle ast-grep", () => {
-  it("lit et compare les versions", () => {
-    expect(parseAstGrepVersion("ast-grep 0.51.3\n")).toEqual([0, 51, 3]);
-    expect(parseAstGrepVersion("n'importe quoi")).toBeNull();
-    expect(versionAtLeast([0, 51, 0], [0, 51, 0])).toBe(true);
-    expect(versionAtLeast([0, 51, 1], [0, 51, 0])).toBe(true);
-    expect(versionAtLeast([1, 0, 0], [0, 51, 0])).toBe(true);
-    expect(versionAtLeast([0, 50, 9], [0, 51, 0])).toBe(false);
+  it("lit et compare les versions via l'API publique", () => {
+    const dir = sandbox({ "a.ts": "x\n" });
+    const ws = new Workspace(dir, 1_048_576);
+    const ctx = { ws, journal: new Journal(dir), ignore: loadIgnore(ws, []), env: {}, output: null };
+    const opts = { pattern: "x", path: "a.ts", lang: "ts", context: 0 };
+    const stdout = raw("a.ts", "x", 0, 1, 0, 0);
+    const run = (version: string) => searchAst({ ...ctx, runner: fakeAst(() => ({ stdout }), version) } as never, opts);
+    expect(run("ast-grep 0.51.0").matchCount).toBe(1);
+    expect(run("ast-grep 0.51.1").matchCount).toBe(1);
+    expect(run("ast-grep 0.52.0").matchCount).toBe(1);
+    expect(run("ast-grep 1.0.0").matchCount).toBe(1);
+    expect(() => run("ast-grep 0.50.9")).toThrow(/trop ancien/);
+    expect(() => run("n'importe quoi")).toThrow(/illisible/);
   });
 
   it("refuse une sortie JSON incomplète", () => {
+    const dir = sandbox({ "a.ts": "x\n" });
+    const ws = new Workspace(dir, 1_048_576);
+    const ctx = { ws, journal: new Journal(dir), ignore: loadIgnore(ws, []), env: {}, output: null };
+    const opts = { pattern: "x", path: "a.ts", lang: "ts", context: 0 };
+    const run = (stdout: string) => () => searchAst({ ...ctx, runner: fakeAst(() => ({ stdout })) } as never, opts);
+    expect(run("\n")()).toEqual({ rows: [], matchCount: 0, fileCount: 0 });
+    expect(run("pas du json")).toThrow(/illisible/);
+    expect(run("1")).toThrow(/invalide/);
+    expect(run("null")).toThrow(/invalide/);
     const base = { text: "x", file: "a.ts", range: { byteOffset: { start: 0, end: 1 }, start: { line: 0 }, end: { line: 0 } } };
-    expect(parseAstGrepJson("\n")).toEqual([]);
-    expect(() => parseAstGrepJson("pas du json")).toThrow(/illisible/);
-    expect(() => parseAstGrepJson("1")).toThrow(/invalide/);
-    expect(() => parseAstGrepJson("null")).toThrow(/invalide/);
     for (const bad of [
       { ...base, file: undefined },
       { ...base, text: undefined },
@@ -99,7 +110,7 @@ describe("socle ast-grep", () => {
       { ...base, range: { byteOffset: { start: 0, end: 1 }, end: { line: 0 } } },
       { ...base, range: { byteOffset: { start: 0, end: 1 }, start: { line: 0 } } },
     ]) {
-      expect(() => parseAstGrepJson(JSON.stringify(bad))).toThrow(/incomplet/);
+      expect(run(JSON.stringify(bad))).toThrow(/incomplet/);
     }
   });
 });
@@ -435,13 +446,13 @@ describe("helpers ast-grep", () => {
     const ws = new Workspace(dir, 1_048_576);
     const journal = new Journal(dir);
     const base = { ws, journal, ignore: loadIgnore(ws, []), runner: fakeAst(() => ({ status: 1 })), env: {}, output: null };
-    const op = (args: string[], opts: Record<string, string | true> = {}) => ({ line: 1, name: "find_ast", args, opts, edits: [], content: "", anchor: "" });
+    const opts = { pattern: "x", path: "a.ts", lang: "ts" as string | undefined, context: 0 };
 
-    expect(() => astPath(base as never, op(["x", "missing.ts"]))).toThrow(/introuvable/);
-    expect(() => astPath(base as never, op(["x", "."]))).toThrow(/--lang est requis/);
-    expect(() => astPath(base as never, op(["x", "a.ts"], { lang: "" }))).toThrow(/ne peut pas être vide/);
+    expect(() => searchAst(base as never, { ...opts, path: "missing.ts" })).toThrow(/introuvable/);
+    expect(() => searchAst(base as never, { ...opts, path: ".", lang: undefined })).toThrow(/--lang est requis/);
+    expect(() => searchAst(base as never, { ...opts, lang: "" })).toThrow(/ne peut pas être vide/);
     const emptyRel = { ...base, ws: { ...ws, kind: (r: string) => (r === "" ? null : ws.kind(r)) } } as never;
-    expect(() => astPath(emptyRel, op(["x", "."]))).toThrow(/introuvable : \./);
+    expect(() => searchAst(emptyRel as never, { ...opts, path: "." })).toThrow(/introuvable : \./);
 
     // candidat local node_modules/.bin/ast-grep
     const binDir = path.join(dir, "node_modules", ".bin");
@@ -449,18 +460,33 @@ describe("helpers ast-grep", () => {
     const localBin = path.join(binDir, "ast-grep");
     fs.writeFileSync(localBin, "#!/bin/sh\nexit 0\n");
     fs.chmodSync(localBin, 0o755);
-    const localCtx = { ...base, runner: { capture: () => null, feed: () => false, exec: (cmd: string, args: string[]) => args[0] === "--version" && cmd === localBin ? { status: 0, stdout: "ast-grep 0.51.3\n", stderr: "" } : { status: 1, stdout: "", stderr: "" } } } as never;
-    expect(resolveAstGrep(localCtx)).toBe(localBin);
+    let usedBin = "";
+    const localCtx = {
+      ...base,
+      runner: {
+        capture: () => null,
+        feed: () => false,
+        exec: (cmd: string, args: string[]) => {
+          usedBin = cmd;
+          return args[0] === "--version" && cmd === localBin
+            ? { status: 0, stdout: "ast-grep 0.51.3\n", stderr: "" }
+            : { status: 0, stdout: raw("a.ts", "x", 0, 1, 0, 0), stderr: "" };
+        },
+      },
+    } as never;
+    expect(searchAst(localCtx, opts).matchCount).toBe(1);
+    expect(usedBin).toBe(localBin);
 
-    const ignored = checkMatches({ ...base, ignore: () => true } as never, [{ text: "x", file: "a.ts", range: { byteOffset: { start: 0, end: 1 }, start: { line: 0, column: 0 }, end: { line: 0, column: 1 } } }]);
-    expect(ignored).toEqual([]);
-    expect(() => checkMatches(base as never, [{ text: "x", file: "nope.ts", range: { byteOffset: { start: 0, end: 1 }, start: { line: 0, column: 0 }, end: { line: 0, column: 1 } } }])).toThrow(/introuvable/);
+    const ignored = searchAst({ ...base, ignore: () => true, runner: fakeAst(() => ({ stdout: raw("a.ts", "x", 0, 1, 0, 0) })) } as never, opts);
+    expect(ignored.matchCount).toBe(0);
+    const mkMatch = (file: string, text = "x") => raw(file, text, 0, 1, 0, 0);
+    expect(() => searchAst({ ...base, runner: fakeAst(() => ({ stdout: mkMatch("nope.ts") })) } as never, opts)).toThrow(/introuvable/);
     fs.symlinkSync("a.ts", path.join(dir, "l.ts"));
-    expect(() => checkMatches(base as never, [{ text: "x", file: "l.ts", range: { byteOffset: { start: 0, end: 1 }, start: { line: 0, column: 0 }, end: { line: 0, column: 1 } } }])).toThrow(/lien symbolique/);
-    expect(() => checkMatches(base as never, [{ text: "x", file: "sub", range: { byteOffset: { start: 0, end: 1 }, start: { line: 0, column: 0 }, end: { line: 0, column: 1 } } }])).toThrow(/dossier/);
-    expect(() => checkMatches(base as never, [{ text: "x", file: "a.ts", range: { byteOffset: { start: 0, end: 9 }, start: { line: 0, column: 0 }, end: { line: 0, column: 1 } } }])).toThrow(/offsets invalides/);
+    expect(() => searchAst({ ...base, runner: fakeAst(() => ({ stdout: mkMatch("l.ts") })) } as never, opts)).toThrow(/lien symbolique/);
+    expect(() => searchAst({ ...base, runner: fakeAst(() => ({ stdout: mkMatch("sub") })) } as never, opts)).toThrow(/dossier/);
+    expect(() => searchAst({ ...base, runner: fakeAst(() => ({ stdout: raw("a.ts", "x", 0, 9, 0, 0) })) } as never, opts)).toThrow(/offsets invalides/);
     fs.writeFileSync(path.join(dir, "a.ts"), "z\n");
-    expect(() => checkMatches(base as never, [{ text: "x", file: "a.ts", range: { byteOffset: { start: 0, end: 1 }, start: { line: 0, column: 0 }, end: { line: 0, column: 1 } } }])).toThrow(/a changé/);
+    expect(() => searchAst({ ...base, runner: fakeAst(() => ({ stdout: raw("a.ts", "x", 0, 1, 0, 0) })) } as never, opts)).toThrow(/a changé/);
   });
 
   it("couvre runAstGrep/resolve et applyAstEdits défensifs", async () => {
@@ -468,14 +494,15 @@ describe("helpers ast-grep", () => {
     const ws = new Workspace(dir, 1_048_576);
     const journal = new Journal(dir);
     const ctx = { ws, journal, ignore: loadIgnore(ws, []), runner: fakeAst(() => ({ status: 1 })), env: {}, output: null } as never;
-    const op = { line: 1, name: "find_ast", args: ["x", "a.ts"], opts: {}, edits: [], content: "", anchor: "" } as never;
+    const opts = { pattern: "x", path: "a.ts", lang: "ts" as string | undefined, context: 0 };
 
-    expect(resolveAstGrep(ctx)).toBe("ast-grep");
-    expect(() => runAstGrep({ ...ctx, runner: fakeAst(() => ({ status: null, stdout: "", stderr: "boom" })) } as never, op, null)).toThrow(/impossible d'exécuter/);
-    expect(() => runAstGrep({ ...ctx, runner: fakeAst(() => ({ status: 2, stdout: "", stderr: "[warn] x\nbad\n" })) } as never, op, null)).toThrow(/bad/);
-    expect(() => runAstGrep({ ...ctx, runner: fakeAst(() => ({ status: 2, stdout: "", stderr: "[warn] only\n" })) } as never, op, null)).toThrow(/code 2/);
+    expect(searchAst({ ...ctx, runner: fakeAst(() => ({ stdout: raw("a.ts", "x", 0, 1, 0, 0) })) } as never, opts).matchCount).toBe(1);
+    expect(() => searchAst({ ...ctx, runner: fakeAst(() => ({ status: null, stdout: "", stderr: "boom" })) } as never, opts)).toThrow(/impossible d'exécuter/);
+    expect(() => searchAst({ ...ctx, runner: fakeAst(() => ({ status: 2, stdout: "", stderr: "[warn] x\nbad\n" })) } as never, opts)).toThrow(/bad/);
+    expect(() => searchAst({ ...ctx, runner: fakeAst(() => ({ status: 2, stdout: "", stderr: "[warn] only\n" })) } as never, opts)).toThrow(/code 2/);
 
-    const badApply = [{ text: "x", file: "a.ts", rel: "a.ts", range: { byteOffset: { start: 0, end: 1 }, start: { line: 0, column: 0 }, end: { line: 0, column: 1 } } }] as never;
-    expect(() => applyAstEdits(ctx, badApply)).toThrow(/pas fourni de remplacement/);
+    expect(() =>
+      rewriteAst({ ...ctx, runner: fakeAst(() => ({ stdout: raw("a.ts", "x", 0, 1, 0, 0) })) } as never, { ...opts, rewrite: "y", select: "unique" }),
+    ).toThrow(/pas fourni de remplacement/);
   });
 });

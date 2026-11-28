@@ -1,17 +1,21 @@
 import { normalizeRel } from "../paths.ts";
-import type { MatchRow } from "../report/segments.ts";
 import type { Ctx, Done, Op, Spec } from "../types.ts";
-import { checkMatches, matchRows, runAstGrep } from "./ast.ts";
+import { searchAst } from "./ast.ts";
 import { directive, intOpt } from "./shared.ts";
 
 function runFindAst(ctx: Ctx, op: Op): Done {
-  const matches = checkMatches(ctx, runAstGrep(ctx, op, null));
-  const rows: MatchRow[] = matchRows(ctx, matches, intOpt(op, "context", 0));
-  const where = normalizeRel(op.args[1] ?? ".");
-  const files = new Set(matches.map((m) => m.rel)).size;
+  const path = op.args[1] ?? ".";
+  const r = searchAst(ctx, {
+    pattern: op.args[0],
+    path,
+    lang: typeof op.opts.lang === "string" ? op.opts.lang : undefined,
+    context: intOpt(op, "context", 0),
+  });
+  const where = normalizeRel(path);
+  const place = where === "" ? "." : where;
   return {
-    title: `"${op.args[0]}" dans ${where === "" ? "." : where} (${matches.length} correspondance(s) dans ${files} fichier(s))`,
-    body: rows.length === 0 ? [] : [{ kind: "matches", pattern: null, rows }],
+    title: `"${op.args[0]}" dans ${place} (${r.matchCount} correspondance(s) dans ${r.fileCount} fichier(s))`,
+    body: r.rows.length === 0 ? [] : [{ kind: "matches", pattern: null, rows: r.rows }],
   };
 }
 

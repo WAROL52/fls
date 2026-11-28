@@ -1,7 +1,7 @@
 import { FlsError } from "../errors.ts";
 import { normalizeRel } from "../paths.ts";
 import type { Ctx, Done, Op, Spec } from "../types.ts";
-import { applyAstEdits, checkMatches, runAstGrep } from "./ast.ts";
+import { rewriteAst } from "./ast.ts";
 import { directive } from "./shared.ts";
 
 function runEditAst(ctx: Ctx, op: Op): Done {
@@ -15,27 +15,20 @@ function runEditAst(ctx: Ctx, op: Op): Done {
     throw new FlsError("invalid_argument", "@edit_ast : --all et --first sont exclusifs");
   }
 
-  let matches = checkMatches(ctx, runAstGrep(ctx, op, rewrite));
-  if (matches.length === 0) throw new FlsError("not_found", `aucun match pour "${op.args[0]}"`);
-  if (op.opts.all !== true) {
-    if (op.opts.first === true) {
-      matches = matches.slice(0, 1);
-    } else if (matches.length > 1) {
-      const where = matches
-        .slice(0, 5)
-        .map((m) => `${m.rel}:${m.range.start.line + 1}`)
-        .join(", ");
-      throw new FlsError("ambiguous_match", `motif trouvé ${matches.length} fois (${where}) ; ajoute --all ou --first`);
-    }
-  }
-
-  const { files, hunks } = applyAstEdits(ctx, matches);
-  const where = normalizeRel(op.args[1] ?? ".");
+  const path = op.args[1] ?? ".";
+  const r = rewriteAst(ctx, {
+    pattern: op.args[0],
+    path,
+    lang: typeof op.opts.lang === "string" ? op.opts.lang : undefined,
+    rewrite,
+    select: op.opts.all === true ? "all" : op.opts.first === true ? "first" : "unique",
+  });
+  const where = normalizeRel(path);
   const place = where === "" ? "." : where;
-  if (hunks.length === 0) return { title: `"${op.args[0]}" dans ${place} (aucun changement)`, body: [] };
+  if (r.hunks.length === 0) return { title: `"${op.args[0]}" dans ${place} (aucun changement)`, body: [] };
   return {
-    title: `"${op.args[0]}" dans ${place} (${hunks.length} remplacement(s), ${files.length} fichier(s))`,
-    body: [{ kind: "diff", hunks: hunks.map((h, i) => ({ block: i + 1, line: h.line, file: h.rel, removed: h.removed, added: h.added })) }],
+    title: `"${op.args[0]}" dans ${place} (${r.hunks.length} remplacement(s), ${r.files.length} fichier(s))`,
+    body: [{ kind: "diff", hunks: r.hunks }],
   };
 }
 
