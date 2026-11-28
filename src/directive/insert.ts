@@ -1,16 +1,11 @@
 import { FlsError } from "../errors.ts";
+import { insertAtSearchAnchor } from "../occurrence.ts";
 import { normalizeRel } from "../paths.ts";
 import { lineAt, splitLines } from "../text.ts";
 import type { Ctx, Done, Op, Spec } from "../types.ts";
 import { directive } from "./shared.ts";
 
 const codepoints = (s: string): string[] => Array.from(s);
-
-function findAll(hay: string, needle: string): number[] {
-  const found: number[] = [];
-  for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + needle.length)) found.push(i);
-  return found;
-}
 
 function eolOf(text: string): string {
   return text.includes("\r\n") ? "\r\n" : "\n";
@@ -116,27 +111,15 @@ function runInsert(ctx: Ctx, op: Op): Done {
   }
 
   const needleRaw = anchorBlock ? op.anchor : (typeof before === "string" ? before : (after as string));
-  const needle = needleRaw.replaceAll("\n", eol);
-  if (needle === "") throw new FlsError("invalid_argument", "@insert : l'ancre SEARCH ne peut pas être vide");
-  const found = findAll(original, needle);
-  if (found.length === 0) throw new FlsError("not_found", `ancre introuvable dans ${rel}`);
-  if (!all && found.length > 1) {
-    const where = found.slice(0, 5).map((p) => lineAt(original, p)).join(", ");
-    throw new FlsError("ambiguous_match", `ancre trouvée ${found.length} fois dans ${rel} (lignes ${where})`);
+  const r = insertAtSearchAnchor(original, needleRaw, op.content, { before: hasBefore, all });
+  if (!r.ok) {
+    if (r.reason === "empty_anchor") throw new FlsError("invalid_argument", "@insert : l'ancre SEARCH ne peut pas être vide");
+    if (r.reason === "not_found") throw new FlsError("not_found", `ancre introuvable dans ${rel}`);
+    const where = r.lines.slice(0, 5).join(", ");
+    throw new FlsError("ambiguous_match", `ancre trouvée ${r.count} fois dans ${rel} (lignes ${where})`);
   }
-  const beforeAnchor = hasBefore;
-  let out = "";
-  let cursor = 0;
-  const hunks: { block: number; line: number; removed: string[]; added: string[] }[] = [];
-  for (const at of found) {
-    const pos = beforeAnchor ? at : at + needle.length;
-    out += original.slice(cursor, pos) + content;
-    cursor = pos;
-    hunks.push({ block: 1, line: lineAt(original, pos), removed: [], added });
-  }
-  out += original.slice(cursor);
-  ctx.ws.write(rel, Buffer.from(out, "utf8"));
-  return { title: `${rel} (${hunks.length} insertion(s), +${added.length * hunks.length} ligne(s))`, body: [{ kind: "diff", hunks }] };
+  ctx.ws.write(rel, Buffer.from(r.text, "utf8"));
+  return { title: `${rel} (${r.hunks.length} insertion(s), +${added.length * r.hunks.length} ligne(s))`, body: [{ kind: "diff", hunks: r.hunks }] };
 }
 
 export const insert: Spec = directive({
