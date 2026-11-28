@@ -106,7 +106,7 @@ cd ~/DEV/HIVELAB && fls --clip
 - Option inconnue pour la directive, ou valeur manquante : `syntax_error`.
 - Le nombre d'arguments positionnels est contrôlé (borne min–max propre à chaque directive) : `syntax_error` sinon.
 
-Les erreurs de syntaxe sont détectées **avant toute exécution** : rien n'est exécuté, code de sortie 2, message sur la sortie d'erreur : `fls : syntax_error : ligne N : …`.
+Les erreurs de syntaxe (`syntax_error`) et les erreurs de forme de directive — option/argument invalide, combinaison d'options impossible, plage mal formée, regex invalide, ancre manquante — sont détectées **avant toute exécution** : rien n'est exécuté, code de sortie 2 (`usage_error` pour la forme de directive, `syntax_error` pour la syntaxe). Les erreurs qui dépendent du fichier ou de l'état simulé (ligne hors bornes, plage après la fin du fichier, texte introuvable…) restent des `FAIL` à l'exécution.
 
 ### 4.3 Blocs
 
@@ -148,7 +148,7 @@ contenu à insérer
 ```
 
 - `@edit` exige au moins un bloc ; `SEARCH` ne peut pas être vide (pour créer un fichier : `@create`).
-- `@edit_ast` accepte un bloc `REWRITE` **ou** l'option `--rewrite "…"`, pas les deux. Un bloc vide supprime le match ; sans bloc ni `--rewrite` : `invalid_argument`.
+- `@edit_ast` accepte un bloc `REWRITE` **ou** l'option `--rewrite "…"`, pas les deux. Un bloc vide supprime le match ; sans bloc ni `--rewrite` : `usage_error` (détecté avant exécution).
 - Le premier `=======` après `SEARCH` sépare les deux moitiés ; le premier `>>>>>>> REPLACE` (resp. `>>>>>>> END`) termine le bloc. Marqueur manquant : `syntax_error`.
 - Des lignes vides sont admises entre la directive et son premier bloc, et entre les blocs.
 - Le contenu d'un bloc `CONTENT` se termine par un retour à la ligne s'il comporte au moins une ligne pour `@create`, `@overwrite`, `@write`, `@append` ; un bloc vide produit un fichier vide. Pour `@insert`, le contenu est **brut** (inséré tel quel).
@@ -199,7 +199,7 @@ Convention : `[x]` facultatif, `<x>` obligatoire.
 
 ### `@tree [dossier] [--depth N] [--dirs-only]`
 
-Arborescence (`├──`, `└──`, `│`), dossiers suffixés de `/`, liens symboliques affichés `nom -> cible` (non suivis). Dossier par défaut : `.`. Profondeur par défaut : illimitée ; `--depth 0` n'affiche que la racine. Les entrées ignorées (§7) sont exclues. Erreurs : `not_found`, `not_a_directory`, `invalid_argument`.
+Arborescence (`├──`, `└──`, `│`), dossiers suffixés de `/`, liens symboliques affichés `nom -> cible` (non suivis). Dossier par défaut : `.`. Profondeur par défaut : illimitée ; `--depth 0` n'affiche que la racine. Les entrées ignorées (§7) sont exclues. Erreurs : `not_found`, `not_a_directory`, `usage_error` (option invalide, détectée avant exécution).
 
 ### `@read <chemin> [A-B] [--lines A-B] [--line-numbers] [--depth N] [--tree]`
 
@@ -211,7 +211,7 @@ Arborescence (`├──`, `└──`, `│`), dossiers suffixés de `/`, liens
 === fin ===
 ```
 
-Avec une plage : titre `(lignes A-B sur N)`. Formes de plage : `A`, `A-B`, `A-` (jusqu'à la fin) ; `B` supérieur à la fin est ramené à la fin. Plage mal formée, `A < 1`, `B < A`, ou `A` après la dernière ligne : `invalid_argument`. `--line-numbers` préfixe chaque ligne de `numéro | ` (largeur alignée).
+Avec une plage : titre `(lignes A-B sur N)`. Formes de plage : `A`, `A-B`, `A-` (jusqu'à la fin) ; `B` supérieur à la fin est ramené à la fin. Plage mal formée, `A < 1` ou `B < A` : `usage_error` (détecté avant exécution). `A` après la dernière ligne : `invalid_argument`. `--line-numbers` préfixe chaque ligne de `numéro | ` (largeur alignée).
 
 **Dossier** (sans `--tree`) : l'arbre filtré par ignores (`--depth`), puis le bloc de chaque fichier non ignoré, séparés par une ligne vide. Un fichier illisible n'interrompt pas la lecture : il apparaît sous la forme `=== chemin ===` / `[omis : <code>]` / `=== fin ===` (`binary_file`, `too_large`, `not_utf8`, `symlink`).
 
@@ -221,7 +221,7 @@ Un chemin explicite n'est **jamais filtré** par les règles d'ignore (mode norm
 
 ### `@grep "<texte>" [chemin] [--context N | -C N] [--regex] [--ignore-case]`
 
-Recherche littérale (ou `--regex`) ligne par ligne, dans un fichier ou récursivement dans un dossier (défaut `.`, ignores appliqués, fichiers illisibles sautés). Sortie : `fichier:ligne: texte` pour une correspondance, `fichier-ligne- texte` pour une ligne de contexte, et `--` entre deux groupes non contigus (y compris entre fichiers). Titre : `"texte" dans chemin (N correspondance(s) dans M fichier(s))`. Aucune correspondance n'est **pas** une erreur. Sur un fichier explicite, une erreur de lecture est remontée. `--regex` invalide : `invalid_argument`.
+Recherche littérale (ou `--regex`) ligne par ligne, dans un fichier ou récursivement dans un dossier (défaut `.`, ignores appliqués, fichiers illisibles sautés). Sortie : `fichier:ligne: texte` pour une correspondance, `fichier-ligne- texte` pour une ligne de contexte, et `--` entre deux groupes non contigus (y compris entre fichiers). Titre : `"texte" dans chemin (N correspondance(s) dans M fichier(s))`. Aucune correspondance n'est **pas** une erreur. Sur un fichier explicite, une erreur de lecture est remontée. `--regex` invalide : `usage_error` (détecté avant exécution).
 
 ### `@find_ast "<motif>" [chemin] [--lang <langage>|auto] [--context N]`
 
@@ -396,7 +396,7 @@ Un run qui ne fait que créer des dossiers est un run (`Modifiés : d/`).
 | Code | Sens |
 |---|---|
 | `syntax_error` | script mal formé, y compris une construction v2 ou une expression invalide (exit 2) |
-| `usage_error` | ligne de commande invalide (exit 2) |
+| `usage_error` | ligne de commande ou forme de directive invalide, détectée avant exécution (exit 2) |
 | `unknown_directive` | `fls help` sur une directive inconnue (exit 2) |
 | `not_found` | chemin ou texte SEARCH introuvable |
 | `ambiguous_match` | SEARCH trouvé plusieurs fois |
@@ -405,7 +405,7 @@ Un run qui ne fait que créer des dossiers est un run (`Modifiés : d/`).
 | `is_directory` / `not_a_directory` | mauvais type de chemin |
 | `symlink` | lien symbolique non géré |
 | `binary_file` / `too_large` / `not_utf8` | fichier non lisible comme texte |
-| `invalid_argument` | valeur d'argument ou d'option invalide |
+| `invalid_argument` | valeur d'argument ou d'option invalide à l'exécution (dépend du fichier/état) |
 | `skipped` | écriture ignorée après un échec d'écriture ou de vérification |
 | `expectation_failed` | une vérification `@expect_*` n'est pas satisfaite |
 | `expansion_error` | syntaxe v2 : l'expansion a échoué (exit 2, rien n'est exécuté) |

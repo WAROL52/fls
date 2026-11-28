@@ -16,7 +16,7 @@ export const USAGE_CODES = new Set(["syntax_error", "usage_error", "unknown_dire
 
 export const ERROR_CODES: Array<[string, string]> = [
   ["syntax_error", "script mal formé (rien n'a été exécuté, code de sortie 2)"],
-  ["usage_error", "mauvaise utilisation de la ligne de commande (code de sortie 2)"],
+  ["usage_error", "mauvaise utilisation de la ligne de commande ou forme de directive invalide (code de sortie 2, rien n'a été exécuté)"],
   ["unknown_directive", "`fls help` : directive inconnue (code de sortie 2)"],
   ["not_found", "chemin ou texte SEARCH introuvable"],
   ["ambiguous_match", "SEARCH trouvé plusieurs fois (les numéros de ligne sont indiqués)"],
@@ -33,7 +33,7 @@ export const ERROR_CODES: Array<[string, string]> = [
   ["binary_file", "fichier binaire (octet nul détecté)"],
   ["too_large", "fichier plus grand que --max-size"],
   ["not_utf8", "le fichier n'est pas de l'UTF-8 valide"],
-  ["invalid_argument", "valeur d'argument ou d'option invalide"],
+  ["invalid_argument", "valeur d'argument ou d'option invalide à l'exécution (dépend du fichier/état)"],
   ["skipped", "écriture ignorée parce qu'une écriture ou une vérification précédente a échoué"],
   ["expansion_error", "syntaxe v2 : l'expansion du script a échoué (code de sortie 2, rien n'a été exécuté)"],
   ["expectation_failed", "une vérification `@expect_*` n'est pas satisfaite (les écritures suivantes sont ignorées)"],

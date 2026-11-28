@@ -75,10 +75,11 @@ const SPEC_INTRO = [
   "- toutes les directives voient l'état simulé : un @read après un @edit montre le résultat ;",
   "- après un échec d'écriture ou de vérification (@expect_*), les écritures suivantes sont SKIP mais les lectures continuent ;",
   "- chaque @edit est atomique (tous ses blocs passent ou aucun) ; les écritures réussies sont appliquées.",
+  "- les erreurs de forme de directive (options incompatibles, valeur/plage/regex invalide, ancre manquante…) sont détectées avant exécution : `usage_error`, code 2, rien n'est exécuté ; les erreurs dépendant du fichier/état restent des FAIL à l'exécution.",
   "- @find_ast/@edit_ast (ast-grep optionnel, >=0.51) : quand la structure compte (appels, JSX, imports, signatures) ; $ARG un nœud, $$$ARGS zéro ou plusieurs ; unique par défaut, --all/--first ; --lang obligatoire pour un dossier, auto/html pour injections ; lire le disque au début du run (ast_grep_stale si fichier déjà modifié). @grep/@edit pour le texte exact.",
   "",
   "Rapport : une entrée numérotée par directive (OK, FAIL ou SKIP), puis un résumé.",
-  "Codes de sortie : 0 tout OK ; 1 au moins un FAIL ; 2 erreur de syntaxe ou d'usage (rien n'a été exécuté).",
+  "Codes de sortie : 0 tout OK ; 1 au moins un FAIL ; 2 erreur de syntaxe, d'usage ou de forme (rien n'a été exécuté).",
 ].join("\n");
 
 const V2_INTRO = [

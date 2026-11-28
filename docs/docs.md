@@ -223,7 +223,7 @@ Un run n'est journalisé (dans `.fls/runs/<id>/`) que s'il a produit au moins un
 
 Une entrée numérotée par directive (`OK`, `FAIL` ou `SKIP`), un résumé, la liste des fichiers modifiés, puis `Annulable avec : fls undo`. Les modifications apparaissent sous forme de diff (`- ` retiré, `+ ` ajouté).
 
-Codes de sortie : `0` tout est `OK` ; `1` au moins un `FAIL` ou une erreur de commande ; `2` erreur de syntaxe ou d'usage (rien n'a été exécuté). Les codes d'erreur (`not_found`, `ambiguous_match`, `outside_workspace`…) sont listés dans `fls spec`.
+Codes de sortie : `0` tout est `OK` ; `1` au moins un `FAIL` ou une erreur de commande ; `2` erreur de syntaxe, d'usage ou de forme de directive (rien n'a été exécuté). Les codes d'erreur (`not_found`, `ambiguous_match`, `outside_workspace`…) sont listés dans `fls spec`.
 
 ## Couleur
 
