@@ -122,8 +122,7 @@ interface FileView {
 
 function viewOf(ws: Workspace, rel: string, abs: string, output: string | null): FileView {
   if (isOutput(abs, output)) return { note: "output file", data: EMPTY };
-  const entry = ws.changes.get(rel);
-  const virtual = entry !== undefined && entry.data !== null;
+  const virtual = ws.hasVirtualFile(rel);
   const canRead = virtual || readable(abs);
   if ((virtual || regular(abs)) && canRead) return { data: withoutNul(ws.get(rel)) };
   if (!canRead) return { note: "unreadable", data: EMPTY };

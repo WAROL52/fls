@@ -2,16 +2,7 @@ import { normalizeRel } from "../paths.ts";
 import { range, splitLines } from "../text.ts";
 import type { MatchRow } from "../report/segments.ts";
 import type { Ctx, Done, Op, Spec } from "../types.ts";
-import type { Workspace } from "../workspace.ts";
 import { collectFiles, compileRegex, directive, escapeAll, intOpt } from "./shared.ts";
-
-function tryText(ws: Workspace, rel: string): string | null {
-  try {
-    return ws.text(rel);
-  } catch {
-    return null;
-  }
-}
 
 function runGrep(ctx: Ctx, op: Op): Done {
   const needle = op.args[0];
@@ -23,7 +14,7 @@ function runGrep(ctx: Ctx, op: Op): Done {
   let hits = 0;
   let matchedFiles = 0;
   for (const f of isDir ? collectFiles(ctx, rel) : [rel]) {
-    const text = isDir ? tryText(ctx.ws, f) : ctx.ws.text(f);
+    const text = isDir ? ctx.ws.tryText(f) : ctx.ws.text(f);
     if (text === null) continue;
     const lines = splitLines(text);
     const found = lines.flatMap((l, i) => (re.test(l) ? [i] : []));

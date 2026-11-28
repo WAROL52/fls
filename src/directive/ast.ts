@@ -211,7 +211,7 @@ function checkMatches(ctx: Ctx, matches: AstMatch[]): CheckedMatch[] {
     if (kind === null) throw new FlsError("not_found", `ast-grep a renvoyé un fichier introuvable : ${m.file}`);
     if (kind === "link") throw new FlsError("symlink", `ast-grep a renvoyé un lien symbolique : ${m.file}`);
     if (kind === "dir") throw new FlsError("is_directory", `ast-grep a renvoyé un dossier : ${m.file}`);
-    if (ctx.ws.changes.has(rel)) {
+    if (ctx.ws.hasOverlayChange(rel)) {
       throw new FlsError("ast_grep_stale", `${rel} a été modifié plus tôt dans ce script ; ast-grep lit le disque, relance fls`);
     }
     const buf = ctx.ws.bytes(rel);

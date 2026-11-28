@@ -26,9 +26,9 @@ const lstatSafe = (abs: string): fs.Stats | undefined => {
 export class Workspace {
   root: string;
   maxSize: number;
-  changes: Map<string, FileState> = new Map();
+  private changes: Map<string, FileState> = new Map();
   /** Dossiers créés par `@mkdir` (y compris vides), au-dessus du disque. */
-  dirs: Set<string> = new Set();
+  private dirs: Set<string> = new Set();
   private realRoot: string;
 
   constructor(root: string, maxSize: number) {
@@ -47,6 +47,25 @@ export class Workspace {
       throw new FlsError("outside_workspace", `${rel} sort du dossier courant (lien symbolique)`);
     }
     return abs;
+  }
+
+  /** Vrai si le chemin a une entrée dans l’overlay (écriture ou suppression). */
+  hasOverlayChange(rel: string): boolean {
+    return this.changes.has(rel);
+  }
+
+  /** Vrai si l’overlay contient un fichier (data !== null), pas une suppression. */
+  hasVirtualFile(rel: string): boolean {
+    return this.changes.get(rel)?.data !== null && this.changes.get(rel)?.data !== undefined;
+  }
+
+  /** Texte UTF-8 validé, ou null si le fichier est absent/illisible/non texte/trop gros. */
+  tryText(rel: string): string | null {
+    try {
+      return this.text(rel);
+    } catch {
+      return null;
+    }
   }
 
   kind(rel: string): Kind | null {

@@ -11,11 +11,8 @@ const mode = (n: number): string => n.toString(8).padStart(4, "0");
 function fileFacts(ctx: Ctx, rel: string): string[] {
   const buf = ctx.ws.get(rel);
   const facts = [`type   : fichier`, `taille : ${buf.length} octets`];
-  try {
-    facts.push(`lignes : ${splitLines(ctx.ws.text(rel)).length}`);
-  } catch {
-    // binaire, trop gros ou non UTF-8 : pas de nombre de lignes
-  }
+  const text = ctx.ws.tryText(rel);
+  if (text !== null) facts.push(`lignes : ${splitLines(text).length}`);
   return [...facts, `droits : ${mode(ctx.ws.modeOf(rel))}`, `sha1   : ${sha1(buf)}`];
 }
 
