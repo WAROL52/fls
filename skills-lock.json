@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "fls": {
+      "source": "WAROL52/fls",
+      "commit": "812f083b38ddddb2b27182d4de3a28578b2ef98e",
+      "sourceType": "github",
+      "skillPath": "skills/fls/SKILL.md",
+      "computedHash": "665f9e00c11cd25f55b592e143d5be3af3732261ed50d112551a82904159b06e"
+    }
+  }
+}
