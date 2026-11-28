@@ -3,8 +3,7 @@ import { normalizeRel } from "../paths.ts";
 import { FlsError } from "../errors.ts";
 import { splitLines } from "../text.ts";
 import { textBody } from "../report/segments.ts";
-import type { Ctx, Done, Op, Spec } from "../types.ts";
-import { directive } from "./shared.ts";
+import type { Ctx, Done, Op } from "../types.ts";
 
 const mode = (n: number): string => n.toString(8).padStart(4, "0");
 
@@ -16,7 +15,7 @@ function fileFacts(ctx: Ctx, rel: string): string[] {
   return [...facts, `droits : ${mode(ctx.ws.modeOf(rel))}`, `sha1   : ${sha1(buf)}`];
 }
 
-function runStat(ctx: Ctx, op: Op): Done {
+export function runStat(ctx: Ctx, op: Op): Done {
   const rel = normalizeRel(op.args[0]);
   const kind = ctx.ws.kind(rel);
   if (kind === null) throw new FlsError("not_found", `introuvable : ${rel}`);
@@ -29,10 +28,4 @@ function runStat(ctx: Ctx, op: Op): Done {
   return { title: rel === "" ? "." : rel, body: textBody(facts.map((f) => `    ${f}`).join("\n")) };
 }
 
-export const stat: Spec = directive({
-  name: "stat",
-  summary: "décrit un chemin : type, taille, lignes, droits et empreinte sha1 (sans date)",
-  usage: "@stat <chemin>",
-  examples: ["@stat src/user.ts"],
-  run: runStat,
-});
+

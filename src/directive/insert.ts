@@ -2,8 +2,7 @@ import { FlsError } from "../errors.ts";
 import { insertAtSearchAnchor } from "../occurrence.ts";
 import { normalizeRel } from "../paths.ts";
 import { lineAt, splitLines } from "../text.ts";
-import type { Ctx, Done, Op, Spec } from "../types.ts";
-import { directive } from "./shared.ts";
+import type { Ctx, Done, Op } from "../types.ts";
 
 const codepoints = (s: string): string[] => Array.from(s);
 
@@ -26,7 +25,7 @@ function lineCount(text: string): number {
   return n;
 }
 
-function runInsert(ctx: Ctx, op: Op): Done {
+export function runInsert(ctx: Ctx, op: Op): Done {
   const rel = normalizeRel(op.args[0]);
   const lineOpt = typeof op.opts.line === "string" ? op.opts.line : undefined;
   const colOpt = typeof op.opts.col === "string" ? op.opts.col : undefined;
@@ -122,24 +121,4 @@ function runInsert(ctx: Ctx, op: Op): Done {
   return { title: `${rel} (${r.hunks.length} insertion(s), +${added.length * r.hunks.length} ligne(s))`, body: [{ kind: "diff", hunks: r.hunks }] };
 }
 
-export const insert: Spec = directive({
-  name: "insert",
-  summary: "insère du contenu à une position (ligne, colonne, fin de fichier, ou ancre SEARCH)",
-  usage: "@insert <fichier> (--line N [--col C] [--after] | --eof | --before/--after <texte>) + bloc CONTENT",
-  block: "insert",
-  writes: true,
-  options: { line: "value", col: "value", after: "optvalue", before: "optvalue", eof: "flag", all: "flag" },
-  optionDocs: [
-    "--line <N> : insère avant la ligne N (1-based) ; avec --after, insère après",
-    "--col <C> : insère dans la ligne N à la colonne C (1-based, codepoints) ; exige --line",
-    "--eof : insère en fin de fichier",
-    '--before/--after "<texte>" : ancre SEARCH inline (unique par défaut)',
-    "--before/--after + bloc SEARCH + bloc CONTENT : ancre SEARCH multi-ligne",
-    "--all : applique à toutes les occurrences de l'ancre SEARCH",
-  ],
-  examples: [
-    '@insert src/app.ts --line 1\n<<<<<<< CONTENT\nimport { x } from "./x"\n>>>>>>> END',
-    '@insert src/app.ts --before "export default"\n<<<<<<< CONTENT\n// header\n>>>>>>> END',
-  ],
-  run: runInsert,
-});
+

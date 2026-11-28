@@ -1,9 +1,9 @@
 import { normalizeRel } from "../paths.ts";
-import type { Ctx, Done, Op, Spec } from "../types.ts";
+import type { Ctx, Done, Op } from "../types.ts";
 import { searchAst } from "./ast.ts";
-import { directive, intOpt } from "./shared.ts";
+import { intOpt } from "./shared.ts";
 
-function runFindAst(ctx: Ctx, op: Op): Done {
+export function runFindAst(ctx: Ctx, op: Op): Done {
   const path = op.args[1] ?? ".";
   const r = searchAst(ctx, {
     pattern: op.args[0],
@@ -19,16 +19,4 @@ function runFindAst(ctx: Ctx, op: Op): Done {
   };
 }
 
-export const findAst: Spec = directive({
-  name: "find_ast",
-  summary: "cherche un motif structurel (AST) avec ast-grep",
-  usage: '@find_ast "<motif>" [chemin] [--lang ts] [--context N]',
-  options: { lang: "value", context: "value" },
-  positional: [1, 2],
-  optionDocs: [
-    "--lang <langage> : ts, tsx, js, jsx, html… (obligatoire pour un dossier ; auto = déduction par fichier, injections HTML)",
-    "--context N : lignes de contexte autour de chaque correspondance",
-  ],
-  examples: ['@find_ast "console.log($ARG)" src --lang ts', '@find_ast "useEffect($$$ARGS)" src --lang tsx --context 2'],
-  run: runFindAst,
-});
+

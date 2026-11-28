@@ -1,18 +1,10 @@
 import { normalizeRel } from "../paths.ts";
-import type { Ctx, Done, Op, Spec } from "../types.ts";
-import { directive } from "./shared.ts";
+import type { Ctx, Done, Op } from "../types.ts";
 
-function runDelete(ctx: Ctx, op: Op): Done {
+export function runDelete(ctx: Ctx, op: Op): Done {
   const rel = normalizeRel(op.args[0]);
   ctx.ws.remove(rel);
   return { title: rel, body: [] };
 }
 
-export const del: Spec = directive({
-  name: "delete",
-  summary: "supprime un fichier (les dossiers ne sont pas gérés en v1)",
-  usage: "@delete <fichier>",
-  writes: true,
-  examples: ["@delete src/old-user.ts"],
-  run: runDelete,
-});
+

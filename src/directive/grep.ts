@@ -1,10 +1,10 @@
 import { normalizeRel } from "../paths.ts";
 import { range, splitLines } from "../text.ts";
 import type { MatchRow } from "../report/segments.ts";
-import type { Ctx, Done, Op, Spec } from "../types.ts";
-import { collectFiles, compileRegex, directive, escapeAll, intOpt } from "./shared.ts";
+import type { Ctx, Done, Op } from "../types.ts";
+import { collectFiles, compileRegex, escapeAll, intOpt } from "./shared.ts";
 
-function runGrep(ctx: Ctx, op: Op): Done {
+export function runGrep(ctx: Ctx, op: Op): Done {
   const needle = op.args[0];
   const rel = normalizeRel(op.args[1] ?? ".");
   const re = compileRegex(op.opts["regex"] === true ? needle : escapeAll(needle), op.opts["ignore-case"] === true ? "i" : "");
@@ -32,15 +32,3 @@ function runGrep(ctx: Ctx, op: Op): Done {
   const where = rel === "" ? "." : rel;
   return { title: `"${needle}" dans ${where} (${hits} correspondance(s) dans ${matchedFiles} fichier(s))`, body: rows.length === 0 ? [] : [{ kind: "matches", pattern: needle, rows }] };
 }
-
-export const grep: Spec = directive({
-  name: "grep",
-  summary: "cherche un texte littéral (ou une regex) dans un fichier ou un dossier",
-  usage: '@grep "<texte>" [chemin] [--context N] [--regex] [--ignore-case]',
-  options: { context: "value", regex: "flag", "ignore-case": "flag" },
-  aliases: { "-C": "context" },
-  positional: [1, 2],
-  optionDocs: ["--context N (ou -C N) : lignes de contexte autour de chaque correspondance", "--regex : le motif est une expression régulière", "--ignore-case : insensible à la casse"],
-  examples: ['@grep "getUser" src --context 2'],
-  run: runGrep,
-});

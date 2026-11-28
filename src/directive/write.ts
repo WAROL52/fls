@@ -1,12 +1,4 @@
-import type { Spec } from "../types.ts";
-import { CONTENT_EXAMPLE, directive, runPut } from "./shared.ts";
+import type { Ctx, Done, Op } from "../types.ts";
+import { runPut } from "./shared.ts";
 
-export const write: Spec = directive({
-  name: "write",
-  summary: "crée ou remplace un fichier, sans condition",
-  usage: "@write <fichier>  puis un bloc <<<<<<< CONTENT / >>>>>>> END",
-  block: "content",
-  writes: true,
-  examples: [CONTENT_EXAMPLE("write")],
-  run: runPut("write"),
-});
+export const runWrite: (ctx: Ctx, op: Op) => Done = runPut("write");

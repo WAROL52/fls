@@ -1,10 +1,10 @@
 // Aides partagées par plusieurs directives : options entières, parcours de
-// dossiers, écriture conditionnelle et fabrique de spécification.
+// dossiers et écriture conditionnelle.
 
 import { FlsError } from "../errors.ts";
 import { normalizeRel } from "../paths.ts";
 import { joinRel, splitLines } from "../text.ts";
-import type { Ctx, Done, Kind, Op, Spec } from "../types.ts";
+import type { Ctx, Done, Kind, Op } from "../types.ts";
 import type { Workspace } from "../workspace.ts";
 
 export function intOpt(op: Op, name: string, fallback: number): number {
@@ -82,18 +82,4 @@ export function runPut(mode: string): (ctx: Ctx, op: Op) => Done {
   };
 }
 
-export const directive = (
-  d: Partial<Spec> & Pick<Spec, "name" | "summary" | "usage" | "examples" | "run">,
-): Spec => ({
-  options: {},
-  aliases: {},
-  positional: [1, 1],
-  block: "none",
-  writes: false,
-  guard: false,
-  optionDocs: [],
-  ...d,
-});
 
-export const CONTENT_EXAMPLE = (name: string): string =>
-  `@${name} src/roles.ts\n<<<<<<< CONTENT\nexport const ROLES = ["admin", "member"] as const\n>>>>>>> END`;

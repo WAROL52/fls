@@ -2,10 +2,10 @@
 // zone clip et forme `#@`. L'expansion de la syntaxe v2 (`src/expand/`) s'appuie sur les mêmes
 // briques et produit des `Op` que ce module sait sérialiser.
 
-import { SPEC_BY_NAME } from "./directive/index.ts";
+import { MANIFEST_BY_NAME } from "./directive/manifest.ts";
 import { syntaxError } from "./errors.ts";
 import { blockLines, quote, tokenize } from "./text.ts";
-import type { Op, Spec, Token } from "./types.ts";
+import type { Manifest, Op, Token } from "./types.ts";
 
 // ───────────────────────────── Parseur de script ─────────────────────────────
 
@@ -90,7 +90,7 @@ function readInsert(lines: string[], start: number, op: Op, _v2: boolean): Block
   return { next: body.next, templated: [] };
 }
 
-export const BLOCK_READERS: Record<Spec["block"], (lines: string[], start: number, op: Op, v2: boolean) => BlockRead> = {
+export const BLOCK_READERS: Record<Manifest["block"], (lines: string[], start: number, op: Op, v2: boolean) => BlockRead> = {
   none: (_lines, start) => ({ next: start, templated: [] }),
   edit: readEdits,
   content: readContent,
@@ -98,7 +98,7 @@ export const BLOCK_READERS: Record<Spec["block"], (lines: string[], start: numbe
   insert: readInsert,
 };
 
-const optionName = (spec: Spec, tok: Token): string | null => {
+const optionName = (spec: Manifest, tok: Token): string | null => {
   if (tok.quoted) return null;
   if (Object.hasOwn(spec.aliases, tok.text)) return spec.aliases[tok.text];
   return tok.text.startsWith("--") ? tok.text.slice(2) : null;
@@ -113,7 +113,7 @@ function parseDirective(line: string, lineNo: number): Op {
 /** Une `Op` à partir des mots d'une ligne de directive (le premier est `@nom`) : options, arguments, arité. */
 export function opFromTokens(tokens: Token[], lineNo: number): Op {
   const [head, ...rest] = tokens;
-  const spec = SPEC_BY_NAME.get(head.text.slice(1));
+  const spec = MANIFEST_BY_NAME.get(head.text.slice(1));
   if (spec === undefined) throw syntaxError(lineNo, `directive inconnue ${head.text}`);
   const op: Op = { line: lineNo, name: spec.name, args: [], opts: {}, edits: [], content: "", anchor: "" };
   for (let i = 0; i < rest.length; i++) {
@@ -174,7 +174,7 @@ export function clipRegions(lines: string[]): string[] {
 
 /** La forme `#@nom` est réservée aux directives qui n'écrivent pas. */
 export function checkHashed(name: string, lineNo: number): void {
-  const spec = SPEC_BY_NAME.get(name);
+  const spec = MANIFEST_BY_NAME.get(name);
   if (spec === undefined) throw syntaxError(lineNo, `directive inconnue #@${name}`);
   if (spec.writes) throw syntaxError(lineNo, `#@${name} : les directives d'écriture exigent la forme @${name}`);
 }
@@ -198,7 +198,7 @@ export function parseScript(text: string): Op[] {
     }
     if (!trimmed.startsWith("@")) throw syntaxError(i + 1, "ligne inattendue (une directive commence par @)");
     const op = parseDirective(trimmed, i + 1);
-    i = BLOCK_READERS[(SPEC_BY_NAME.get(op.name) as Spec).block](lines, i + 1, op, false).next;
+    i = BLOCK_READERS[(MANIFEST_BY_NAME.get(op.name) as Manifest).block](lines, i + 1, op, false).next;
     ops.push(op);
   }
   return ops;
@@ -210,7 +210,7 @@ export function makeOp(name: string, args: string[]): Op {
 
 // ───────────────────────────── Script plat (sérialisation) ─────────────────────────────
 
-const BLOCK_WRITERS: Record<Spec["block"], (op: Op) => string[]> = {
+const BLOCK_WRITERS: Record<Manifest["block"], (op: Op) => string[]> = {
   none: () => [],
   edit: (op) => op.edits.flatMap((e) => [M.searchOpen, ...blockLines(e.search), M.sep, ...blockLines(e.replace), M.replaceClose]),
   content: (op) => [M.contentOpen, ...blockLines(op.content.replace(/\n$/, "")), M.contentClose],
@@ -224,7 +224,7 @@ const BLOCK_WRITERS: Record<Spec["block"], (op: Op) => string[]> = {
 export function serializeOp(op: Op): string {
   const options = Object.entries(op.opts).flatMap(([k, v]) => (v === true ? [`--${k}`] : [`--${k}`, quote(v)]));
   const head = [`@${op.name}`, ...op.args.map(quote), ...options].join(" ");
-  return [head, ...BLOCK_WRITERS[(SPEC_BY_NAME.get(op.name) as Spec).block](op)].join("\n");
+  return [head, ...BLOCK_WRITERS[(MANIFEST_BY_NAME.get(op.name) as Manifest).block](op)].join("\n");
 }
 export const serialize = (ops: Op[]): string => ops.map((o) => `${serializeOp(o)}\n`).join("\n");
 

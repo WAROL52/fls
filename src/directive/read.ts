@@ -3,9 +3,9 @@ import { normalizeRel } from "../paths.ts";
 import { splitLines } from "../text.ts";
 import { fileTitle, textBody, type Segment } from "../report/segments.ts";
 import { renderTree, treeRel } from "../tree.ts";
-import type { Ctx, Done, Op, Spec } from "../types.ts";
+import type { Ctx, Done, Op } from "../types.ts";
 import type { Workspace } from "../workspace.ts";
-import { collectFiles, directive, intOpt, treeLines } from "./shared.ts";
+import { collectFiles, intOpt, treeLines } from "./shared.ts";
 
 function parseRange(text: string, total: number): [number, number] {
   const m = /^(\d+)(?:-(\d*))?$/.exec(text);
@@ -57,7 +57,7 @@ function runTreeRead(ctx: Ctx, op: Op): Done {
   return { title: label, body: textBody(renderTree(ctx.ws, label, treeRel(raw), ctx.output ?? null).toString("utf8")) };
 }
 
-function runRead(ctx: Ctx, op: Op): Done {
+export function runRead(ctx: Ctx, op: Op): Done {
   if (op.opts["tree"] === true) return runTreeRead(ctx, op);
   const rel = normalizeRel(op.args[0]);
   if (ctx.ws.kind(rel) === "dir") return readDir(ctx, op, rel);
@@ -66,18 +66,4 @@ function runRead(ctx: Ctx, op: Op): Done {
   return { title: fileTitle(seg), body: [seg] };
 }
 
-export const read: Spec = directive({
-  name: "read",
-  summary: "affiche un fichier, ou un dossier (arbre filtré puis contenus) ; --tree reproduit treecat",
-  usage: "@read <chemin> [A-B] [--lines A-B] [--line-numbers] [--depth N] [--tree]",
-  options: { lines: "value", "line-numbers": "flag", depth: "value", tree: "flag" },
-  positional: [1, 2],
-  optionDocs: [
-    "--lines A-B : plage de lignes (A, A-B ou A-) ; la forme positionnelle `@read f 1-30` est acceptée",
-    "--line-numbers : préfixe chaque ligne de son numéro",
-    "--depth N : profondeur de l'arbre quand le chemin est un dossier",
-    "--tree : sortie brute façon treecat (aucun ignore, liens non suivis) ; incompatible avec les autres options",
-  ],
-  examples: ['@read src/user.ts\n@read "src/types/api client.ts" --lines 1-30 --line-numbers'],
-  run: runRead,
-});
+

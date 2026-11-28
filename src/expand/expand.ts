@@ -3,10 +3,10 @@
 // et `glob` ne voient jamais l'état simulé par les écritures du script. Les lignes de contrôle
 // (`@let`, `@for`, `@if`, `@def`, `@call`) disparaissent ; seules les directives émises restent.
 
-import { SPEC_BY_NAME } from "../directive/index.ts";
+import { MANIFEST_BY_NAME } from "../directive/manifest.ts";
 import { FlsError, syntaxError } from "../errors.ts";
 import { BLOCK_READERS, HASH_DIRECTIVE, HASH_NAME, checkHashed, clipRegions, opFromTokens } from "../script.ts";
-import type { Edit, Ignore, Op, Spec, Token } from "../types.ts";
+import type { Edit, Ignore, Manifest, Op, Token } from "../types.ts";
 import type { Workspace } from "../workspace.ts";
 import { callBuiltin } from "./builtins.ts";
 import { evaluate, parseExpression, RESERVED, type Expr, type Runtime } from "./expr.ts";
@@ -28,7 +28,7 @@ const MAX_NESTING = 50;
 // ───────────────────────────── Source : pragma et arbre ─────────────────────────────
 
 type Node =
-  | { t: "emit"; line: number; spec: Spec; tokens: TokenParts[]; edits: Array<{ search: Part[]; replace: Part[] }>; content: Part[] }
+  | { t: "emit"; line: number; spec: Manifest; tokens: TokenParts[]; edits: Array<{ search: Part[]; replace: Part[] }>; content: Part[] }
   | { t: "let"; line: number; name: string; expr: Expr }
   | { t: "for"; line: number; name: string; expr: Expr; body: Node[] }
   | { t: "if"; line: number; branches: Array<{ test: Expr | null; body: Node[] }> }
@@ -177,7 +177,7 @@ class SourceParser {
   }
 
   emit(word: string, text: string, line: number, hash: boolean): Node {
-    const spec = SPEC_BY_NAME.get(word);
+    const spec = MANIFEST_BY_NAME.get(word);
     if (spec === undefined) throw syntaxError(line, `directive inconnue @${word}`);
     if (hash) checkHashed(word, line);
     const tokens = at(line, () => tokenizeLine(text));

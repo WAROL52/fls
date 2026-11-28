@@ -1,10 +1,9 @@
 import { FlsError } from "../errors.ts";
 import { applyEditBlocks } from "../occurrence.ts";
 import { normalizeRel } from "../paths.ts";
-import type { Ctx, Done, Op, Spec } from "../types.ts";
-import { directive } from "./shared.ts";
+import type { Ctx, Done, Op } from "../types.ts";
 
-function runEdit(ctx: Ctx, op: Op): Done {
+export function runEdit(ctx: Ctx, op: Op): Done {
   const rel = normalizeRel(op.args[0]);
   const original = ctx.ws.text(rel);
   const r = applyEditBlocks(original, op.edits, { all: op.opts.all === true });
@@ -19,20 +18,4 @@ function runEdit(ctx: Ctx, op: Op): Done {
   return { title: `${rel} (${op.edits.length} bloc(s), +${r.added} -${r.removed})`, body: [{ kind: "diff", hunks: r.hunks }] };
 }
 
-export const edit: Spec = directive({
-  name: "edit",
-  summary: "remplace du texte existant ; chaque SEARCH doit être trouvé exactement une fois (ou partout avec --all)",
-  usage: "@edit <fichier> [--all]  puis un ou plusieurs blocs <<<<<<< SEARCH / ======= / >>>>>>> REPLACE",
-  block: "edit",
-  writes: true,
-  options: { all: "flag" },
-  optionDocs: [
-    "--all : remplace toutes les occurrences de chaque SEARCH (sans ambiguous_match)",
-    "REPLACE vide : supprime le texte (et la ligne entière si SEARCH couvre des lignes complètes)",
-  ],
-  examples: [
-    "@edit src/user.ts\n<<<<<<< SEARCH\n  return { id, name }\n=======\n  return { id, name, role: \"member\" }\n>>>>>>> REPLACE",
-    "@edit src/user.ts --all\n<<<<<<< SEARCH\nconsole.log($x)\n=======\nlogger.info($x)\n>>>>>>> REPLACE",
-  ],
-  run: runEdit,
-});
+

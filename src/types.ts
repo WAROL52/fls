@@ -114,7 +114,7 @@ export interface Args {
   sets: string[];
 }
 
-export interface Spec {
+export interface Manifest {
   name: string;
   summary: string;
   usage: string;
@@ -127,6 +127,9 @@ export interface Spec {
   guard: boolean;
   optionDocs: string[];
   examples: string[];
+}
+
+export interface Spec extends Manifest {
   run: (ctx: Ctx, op: Op) => Done | Promise<Done>;
 }
 
