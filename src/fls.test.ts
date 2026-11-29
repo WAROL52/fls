@@ -901,6 +901,146 @@ describe("sources et sorties", () => {
   });
 });
 
+describe("pack", () => {
+  it("emballe un dossier en markdown par défaut", async () => {
+    const r = await run(["pack", "src"], {
+      "src/a.ts": "const a = 1;\n",
+      "src/b.md": "# hi\n",
+      "src/sub/c.txt": "c\n",
+    });
+    expect(r.code).toBe(0);
+    expect(r.text).toContain("# Pack");
+    expect(r.text).toContain("- Fichiers : 3");
+    expect(r.text).toContain("- Omis : 0");
+    expect(r.text).toContain("## Tree");
+    expect(r.text).toContain("src/");
+    expect(r.text).toContain("## Files");
+    expect(r.text).toContain("### src/a.ts");
+    expect(r.text).toContain("```ts\nconst a = 1;\n```");
+    expect(r.text).toContain("### src/b.md");
+    expect(r.text).toContain("```md\n# hi\n```");
+  });
+
+  it("supporte xml, plain, output et clip", async () => {
+    const files: Files = { "a.txt": "hello\n" };
+    const xml = await run(["pack", "a.txt", "--format", "xml"], files);
+    expect(xml.text).toContain("<pack>");
+    expect(xml.text).toContain('<summary files="1" omitted="0"');
+    expect(xml.text).toContain('<file path="a.txt">');
+    expect(xml.text).toContain("hello");
+    const plain = await run(["pack", "a.txt", "--format", "plain"], files);
+    expect(plain.text).toContain("=== PACK ===");
+    expect(plain.text).toContain("=== FILE: a.txt ===");
+    const out = await run(["pack", "a.txt", "--output", "p.md"], files);
+    expect(out.text).toBe("");
+    expect(read(out.dir, "p.md")).toContain("# Pack");
+    const clip = await run(["pack", "a.txt", "--clip-out"], files);
+    expect(clip.clip.text).toBe(clip.text);
+  });
+
+  it("défaut ., chemins explicites, paths-from, ignores et omis", async () => {
+    const files: Files = {
+      "src/a.ts": "A\n",
+      "src/b.bin": Buffer.from([0, 1, 2]),
+      ".gitignore": "ignored.txt\n",
+      "ignored.txt": "nope\n",
+      "list.txt": "src/a.ts\n",
+    };
+    const dot = await run(["pack"], { "a.txt": "A\n" });
+    expect(dot.text).toContain("### a.txt");
+    const from = await run(["pack", "--paths-from", "list.txt"], files);
+    expect(from.text).toContain("### src/a.ts");
+    expect(from.text).not.toContain("ignored.txt");
+    const r = await run(["pack", "src", "--ignore", "*.bin"], files);
+    expect(r.text).toContain("### src/a.ts");
+    expect(r.text).not.toContain("src/b.bin");
+  });
+
+  it("marque les fichiers omis en parcours et échoue sur explicite", async () => {
+    const dir = sb({ "d/a.txt": "ok\n", "d/b.bin": Buffer.from([0, 1, 2]) });
+    const r = await call(dir, ["pack", "d"]);
+    expect(r.code).toBe(0);
+    expect(r.text).toContain("### d/b.bin");
+    expect(r.text).toContain("[omis : binary_file]");
+    const explicit = await call(dir, ["pack", "d/b.bin"]);
+    expect(explicit.code).toBe(1);
+    expect(explicit.errText).toContain("binary_file");
+    const missing = await call(dir, ["pack", "nope.txt"]);
+    expect(missing.code).toBe(1);
+    expect(missing.errText).toContain("not_found");
+  });
+
+  it("sélection vide donne un pack valide", async () => {
+    const dir = sb({});
+    fs.mkdirSync(path.join(dir, "empty"), { recursive: true });
+    const r = await call(dir, ["pack", "empty"]);
+    expect(r.code).toBe(0);
+    expect(r.text).toContain("- Fichiers : 0");
+    expect(r.text).toContain("- Omis : 0");
+    expect(r.text).toContain("(vide)");
+  });
+
+  it("valide le format", async () => {
+    const r = await run(["pack", ".", "--format", "nope"], { "a.txt": "a\n" });
+    expect(r.code).toBe(2);
+    expect(r.errText).toContain("usage_error");
+  });
+
+  it("gère symlinks, dédupe et formats omis/vide", async () => {
+    const dir = sb({ "d/a.txt": "ok\n", "d/b.bin": Buffer.from([0, 1, 2]) });
+    fs.symlinkSync("a.txt", path.join(dir, "d", "lnk"));
+    const md = await call(dir, ["pack", "d"]);
+    expect(md.text).toContain("### d/lnk");
+    expect(md.text).toContain("[omis : symlink]");
+    const explicitLink = await call(dir, ["pack", "d/lnk"]);
+    expect(explicitLink.code).toBe(1);
+    expect(explicitLink.errText).toContain("symlink");
+    const plain = await call(dir, ["pack", "d", "--format", "plain"]);
+    expect(plain.text).toContain("=== FILE: d/b.bin ===");
+    expect(plain.text).toContain("[omis : binary_file]");
+    const xml = await call(dir, ["pack", "d", "--format", "xml"]);
+    expect(xml.text).toContain('<file path="d/b.bin" omitted="binary_file" />');
+    expect(xml.text).toContain('<file path="d/lnk" omitted="symlink" />');
+
+    const dedupe = await call(sb({ "a.txt": "A\n" }), ["pack", "a.txt", "a.txt"]);
+    expect(dedupe.text.match(/### a.txt/g)?.length).toBe(1);
+
+    const emptyDir = sb({});
+    fs.mkdirSync(path.join(emptyDir, "empty"), { recursive: true });
+    const plainEmpty = await call(emptyDir, ["pack", "empty", "--format", "plain"]);
+    expect(plainEmpty.text).toContain("(vide)");
+    expect(plainEmpty.text).toContain("(aucun fichier)");
+    const xmlEmpty = await call(emptyDir, ["pack", "empty", "--format", "xml"]);
+    expect(xmlEmpty.text).toContain("<summary files=\"0\" omitted=\"0\"");
+  });
+
+  it("arbre stable avec dossiers non derniers", async () => {
+    const r = await run(["pack", "src"], {
+      "src/a/x.txt": "x\n",
+      "src/b/y.txt": "y\n",
+      "src/c.txt": "c\n",
+    });
+    expect(r.text).toContain("└── src/");
+    expect(r.text).toContain("    ├── a/");
+    expect(r.text).toContain("    │   └── x.txt");
+    expect(r.text).toContain("    ├── b/");
+    expect(r.text).toContain("    └── c.txt");
+  });
+
+  it("couvre corps vides, sans newline finale et extensions inconnues", async () => {
+    const files: Files = { "a.weird": "hello", "empty.txt": "" };
+    const md = await run(["pack", "a.weird", "empty.txt"], files);
+    expect(md.text).toContain("### a.weird");
+    expect(md.text).toContain("```\nhello\n```");
+    expect(md.text).toContain("### empty.txt");
+    expect(md.text).toContain("```\n```");
+    const plain = await run(["pack", "a.weird", "--format", "plain"], files);
+    expect(plain.text).toContain("=== FILE: a.weird ===\nhello\n=== END FILE: a.weird ===");
+    const xml = await run(["pack", "a.weird", "--format", "xml"], files);
+    expect(xml.text).toContain('<file path="a.weird">\nhello\n    </file>');
+  });
+});
+
 // ───────────────────────────── Journal : log et undo ─────────────────────────────
 
 describe("journal", () => {

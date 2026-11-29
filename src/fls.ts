@@ -22,6 +22,7 @@ import { cmdHelp, cmdSpec, buildSpec, helpText, usage } from "./command/docs.ts"
 import { execute, execAndReport, realRunner } from "./command/exec.ts";
 import { cmdInit } from "./command/init.ts";
 import { cmdLast, cmdLog, cmdUndo } from "./command/maintenance.ts";
+import { cmdPack } from "./command/pack.ts";
 import { cmdQuickRead, cmdQuickTree } from "./command/quick.ts";
 import { cmdExpand, cmdRun, hasScriptSource } from "./command/run.ts";
 import { colorizeError, colorPlan } from "./color.ts";
@@ -81,6 +82,7 @@ const GLOBAL: Record<string, "flag" | "value" | "list"> = {
   "paths-from": "value",
   "max-size": "value",
   "max-output-chars": "value",
+  format: "value",
   run: "value",
   "max-expanded": "value",
   ignore: "list",
@@ -116,6 +118,7 @@ export function parseArgs(argv: string[]): Args {
 }
 
 const SUBCOMMANDS: Record<string, (args: Args, io: Io) => Promise<Report>> = {
+  pack: cmdPack,
   expand: cmdExpand,
   undo: cmdUndo,
   log: cmdLog,

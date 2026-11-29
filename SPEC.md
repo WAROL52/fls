@@ -11,6 +11,7 @@ Prérequis : Node.js ≥ 22.18 (ou 22.6+ avec `--experimental-strip-types`). Lan
 | `fls` | affiche l'usage (comme `--help`) |
 | `fls <chemin...>` | lecture rapide : équivaut à un `@read` par chemin |
 | `fls --tree [chemin...]` | lecture rapide brute façon `treecat` (aucun ignore, aucun rapport fls) |
+| `fls pack [chemin...]` | emballe des fichiers en contexte LLM (md/xml/plain) |
 | `fls <<'FLS' … FLS` | script lu sur l'entrée standard |
 | `fls --file script.fls` | script lu dans un fichier (relatif au dossier courant) |
 | `fls --clip` | script lu dans le presse-papiers **et** rapport copié dans le presse-papiers |
@@ -47,6 +48,7 @@ Toutes en forme longue, valeur séparée par un espace (`--max-size 100`, pas de
 | `--ignore` | motif | motif d'ignore supplémentaire, répétable |
 | `--max-size` | entier ≥ 1 | taille maximale (octets) d'un fichier lu ou modifié ; défaut 1 048 576 |
 | `--max-output-chars` | entier ≥ 1 | taille maximale du rapport ; défaut 200 000 |
+| `--format` | `md\|xml\|plain` | (`pack`) format du pack ; défaut `md` |
 | `--run` | identifiant | (`undo`, `log`) cible un run |
 | `--force` | — | (`undo`) restaure malgré un conflit |
 | `--help`, `-h`, `--version` | — | aide, version |
@@ -60,6 +62,7 @@ Option inconnue, valeur manquante ou nombre invalide : `usage_error`, code de so
 | Commande | Comportement |
 |---|---|
 | (défaut) | analyse le script, l'exécute, journalise, affiche le rapport |
+| `pack [chemin...] [--format md\|xml\|plain] [--output <fichier>] [--clip-out] [--ignore <motif>] [--max-size <octets>] [--paths-from <fichier>]` | produit un pack déterministe (résumé, arbre, contenus) pour un LLM externe (§3.1) |
 | `expand` | affiche le **script plat canonique** sans l'exécuter (voir §4.5) |
 | `--dry-run` | même exécution que le défaut, sans aucune écriture ni journal ; le rapport indique `dry-run` et « Modifierait » |
 | `undo [--run <id>]` | annule le dernier run non annulé, ou le run indiqué (§9) |
@@ -69,6 +72,15 @@ Option inconnue, valeur manquante ou nombre invalide : `usage_error`, code de so
 | `spec` | référence complète de la syntaxe, prête à coller dans un prompt |
 | `help [directive]` | liste des directives, ou aide détaillée d'une directive (`@` facultatif) ; directive inconnue : `unknown_directive` (code 2) |
 | `init` | crée `.flsignore` (modèle) s'il manque ; ajoute `.fls/` à `.gitignore` (le crée au besoin) ; idempotent |
+
+### 3.1 Pack
+
+`fls pack [chemin...]` produit un artefact déterministe destiné à fournir du contexte à un LLM externe (chat, prompt). Ce n'est pas un remplacement du flux agent `@read`/`@grep`/`@find_ast`.
+
+- **Sélection** : chemins positionnels et/ou `--paths-from <fichier>` (lignes non vides). Sans chemin, défaut `.`. Un chemin explicite introuvable ou illisible est une erreur (`not_found`, `symlink`, lecture). Un dossier est parcouru récursivement ; les ignores fls (`.gitignore`, `.flsignore`, défauts, `--ignore`) sont appliqués au parcours. Les entrées illisibles/binaires/trop grandes/non UTF-8/symlinks rencontrées pendant le parcours sont omises avec un marqueur `[omis : <code>]`.
+- **Formats** : `--format md|xml|plain` (défaut `md`). Markdown : `# Pack`, résumé, `## Tree`, `## Files` avec blocs de code par fichier. XML : `<pack><summary .../><tree>...</tree><files>...</files></pack>`. Plain : en-tête `=== PACK ===`, `=== TREE ===`, puis `=== FILE: ... ===`.
+- **Contenu** : résumé léger (fichiers inclus, omis, lignes, caractères, `~tokens` approximatif `ceil(chars/4)`), arbre texte, puis contenus. Chemins triés lexicographiquement ; sortie déterministe.
+- **Sortie** : stdout par défaut ; `--output <fichier>` et `--clip-out` comme les autres commandes. Le résumé fait partie du pack.
 
 ## 4. Format de script
 
